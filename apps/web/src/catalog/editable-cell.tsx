@@ -19,6 +19,7 @@ export function EditableCell({
   value,
   onCommit,
   inputMode = "text",
+  fit = false,
 }: {
   grid: string;
   row: number;
@@ -28,6 +29,8 @@ export function EditableCell({
   value: string;
   onCommit: (value: string) => void;
   inputMode?: "decimal" | "text";
+  /** Size the field to the text so a name or SKU is not clipped. */
+  fit?: boolean;
 }) {
   return (
     <CellInput
@@ -40,6 +43,7 @@ export function EditableCell({
       value={value}
       onCommit={onCommit}
       inputMode={inputMode}
+      fit={fit}
     />
   );
 }
@@ -53,6 +57,7 @@ function CellInput({
   value,
   onCommit,
   inputMode,
+  fit,
 }: {
   grid: string;
   row: number;
@@ -62,6 +67,7 @@ function CellInput({
   value: string;
   onCommit: (value: string) => void;
   inputMode: "decimal" | "text";
+  fit: boolean;
 }) {
   const [text, setText] = useState(value);
 
@@ -105,6 +111,7 @@ function CellInput({
       <input
         id={id}
         className={cellClass}
+        style={fit ? { minWidth: `max(7rem, ${Math.max(text.length, 1) + 2}ch)` } : undefined}
         value={text}
         inputMode={inputMode}
         autoComplete="off"

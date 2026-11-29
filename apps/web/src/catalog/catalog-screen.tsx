@@ -123,7 +123,7 @@ export function CatalogScreen({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <p className="max-w-prose text-base leading-relaxed">
         Materials, labor, equipment, subs, and fees for this workspace. Sell price stays visible.
         Unit cost is shown to people who can manage the catalog.
@@ -134,100 +134,102 @@ export function CatalogScreen({
         </p>
       ) : null}
       {notice ? <p role="status">{notice}</p> : null}
-      <Tabs
-        value={kind}
-        onValueChange={(value) => {
-          if (isCatalogKind(value)) {
-            onKind(value);
-          }
-        }}
-      >
-        <TabList label="Catalog kind">
+      <div className="min-w-0">
+        <Tabs
+          value={kind}
+          onValueChange={(value) => {
+            if (isCatalogKind(value)) {
+              onKind(value);
+            }
+          }}
+        >
+          <TabList label="Catalog kind">
+            {CATALOG_KINDS.map((item) => (
+              <TabTrigger key={item} value={item}>
+                {KIND_LABEL[item]} ({counts.get(item) ?? 0})
+              </TabTrigger>
+            ))}
+          </TabList>
+          {canManage ? (
+            <div className="flex flex-wrap gap-3">
+              <Button variant="secondary" disabled={busy} onClick={() => void starter()}>
+                Load starter pack
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  void onExport().catch((err: unknown) => {
+                    setError(err instanceof Error ? err.message : "Could not export the catalog.");
+                  });
+                }}
+              >
+                Export CSV
+              </Button>
+              <Button variant="secondary" onClick={() => setImportOpen(true)}>
+                Import CSV
+              </Button>
+            </div>
+          ) : null}
           {CATALOG_KINDS.map((item) => (
-            <TabTrigger key={item} value={item}>
-              {KIND_LABEL[item]} ({counts.get(item) ?? 0})
-            </TabTrigger>
+            <TabPanel key={item} value={item}>
+              {item === kind ? (
+                <>
+                  {canManage ? (
+                    <form key={kind} onSubmit={addItem} className="grid gap-4 md:grid-cols-2">
+                      <TextField id="new-name" name="name" label="New item name" required />
+                      <TextField
+                        id="new-unit"
+                        name="unit"
+                        label="New item unit"
+                        defaultValue={DEFAULT_CATALOG_UNIT[kind]}
+                        required
+                      />
+                      <TextField id="new-sku" name="sku" label="New item SKU" />
+                      <TextField
+                        id="new-cost"
+                        name="cost"
+                        label="New item unit cost"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                      />
+                      <TextField
+                        id="new-price"
+                        name="price"
+                        label="New item sell price"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                      />
+                      <div className="flex items-end">
+                        <Button type="submit">Add item</Button>
+                      </div>
+                    </form>
+                  ) : null}
+                  {loading ? (
+                    <p>Loading catalog.</p>
+                  ) : (
+                    <CatalogGrid
+                      caption={KIND_LABEL[kind]}
+                      items={visible}
+                      canManage={canManage}
+                      onPatch={async (id, patch) => {
+                        setError("");
+                        await onPatch(id, patch);
+                        setNotice("Saved.");
+                      }}
+                      onOpen={(opened) => setDetailId(opened.id)}
+                      onError={(message) => {
+                        setNotice("");
+                        setError(message);
+                      }}
+                      onSaved={() => setNotice("Saved.")}
+                    />
+                  )}
+                </>
+              ) : null}
+            </TabPanel>
           ))}
-        </TabList>
-        {canManage ? (
-          <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" disabled={busy} onClick={() => void starter()}>
-              Load starter pack
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void onExport().catch((err: unknown) => {
-                  setError(err instanceof Error ? err.message : "Could not export the catalog.");
-                });
-              }}
-            >
-              Export CSV
-            </Button>
-            <Button variant="secondary" onClick={() => setImportOpen(true)}>
-              Import CSV
-            </Button>
-          </div>
-        ) : null}
-        {CATALOG_KINDS.map((item) => (
-          <TabPanel key={item} value={item}>
-            {item === kind ? (
-              <>
-                {canManage ? (
-                  <form key={kind} onSubmit={addItem} className="grid gap-4 md:grid-cols-2">
-                    <TextField id="new-name" name="name" label="New item name" required />
-                    <TextField
-                      id="new-unit"
-                      name="unit"
-                      label="New item unit"
-                      defaultValue={DEFAULT_CATALOG_UNIT[kind]}
-                      required
-                    />
-                    <TextField id="new-sku" name="sku" label="New item SKU" />
-                    <TextField
-                      id="new-cost"
-                      name="cost"
-                      label="New item unit cost"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                    />
-                    <TextField
-                      id="new-price"
-                      name="price"
-                      label="New item sell price"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                    />
-                    <div className="flex items-end">
-                      <Button type="submit">Add item</Button>
-                    </div>
-                  </form>
-                ) : null}
-                {loading ? (
-                  <p>Loading catalog.</p>
-                ) : (
-                  <CatalogGrid
-                    caption={KIND_LABEL[kind]}
-                    items={visible}
-                    canManage={canManage}
-                    onPatch={async (id, patch) => {
-                      setError("");
-                      await onPatch(id, patch);
-                      setNotice("Saved.");
-                    }}
-                    onOpen={(opened) => setDetailId(opened.id)}
-                    onError={(message) => {
-                      setNotice("");
-                      setError(message);
-                    }}
-                    onSaved={() => setNotice("Saved.")}
-                  />
-                )}
-              </>
-            ) : null}
-          </TabPanel>
-        ))}
-      </Tabs>
+        </Tabs>
+      </div>
       <Dialog open={detail !== null} onOpenChange={(open) => !open && setDetailId(null)}>
         {detail ? (
           <DialogContent placement="end" title={detail.name} description="Catalog item details.">
