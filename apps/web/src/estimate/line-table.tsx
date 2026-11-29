@@ -1,9 +1,18 @@
+import { roundQty } from "@groundwork/pricing";
 import { Button, TextField } from "@groundwork/ui";
 import { type FormEvent, useState } from "react";
 
 import { formatCents } from "../crm/format";
 import { groupLines, overrideMap, variableKeys } from "./group";
 import type { EstimateLine } from "./types";
+
+export function shownQuantity(value: string): string {
+  try {
+    return roundQty(value);
+  } catch {
+    return value;
+  }
+}
 
 const inputClass =
   "min-h-11 w-24 rounded-md border border-line bg-paper px-2 text-base text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
@@ -55,7 +64,7 @@ export function LineTable({
                 {group.title}
                 {group.lines[0]?.input_qty ? (
                   <span className="ml-2 text-base font-normal">
-                    {group.lines[0].input_qty} {group.lines[0].input_unit}
+                    {shownQuantity(group.lines[0].input_qty)} {group.lines[0].input_unit}
                   </span>
                 ) : null}
               </th>

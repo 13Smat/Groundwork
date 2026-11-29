@@ -10,6 +10,11 @@ function moveGridFocus(grid: string, row: number, col: number): void {
   next?.focus();
 }
 
+export function fieldWidth(value: string): string {
+  const chars = Math.min(Math.max(value.length + 1, 12), 48);
+  return `${chars}ch`;
+}
+
 export function EditableCell({
   grid,
   row,
@@ -19,6 +24,7 @@ export function EditableCell({
   value,
   onCommit,
   inputMode = "text",
+  fit = false,
 }: {
   grid: string;
   row: number;
@@ -28,6 +34,7 @@ export function EditableCell({
   value: string;
   onCommit: (value: string) => void;
   inputMode?: "decimal" | "text";
+  fit?: boolean;
 }) {
   return (
     <CellInput
@@ -40,6 +47,7 @@ export function EditableCell({
       value={value}
       onCommit={onCommit}
       inputMode={inputMode}
+      fit={fit}
     />
   );
 }
@@ -53,6 +61,7 @@ function CellInput({
   value,
   onCommit,
   inputMode,
+  fit,
 }: {
   grid: string;
   row: number;
@@ -62,6 +71,7 @@ function CellInput({
   value: string;
   onCommit: (value: string) => void;
   inputMode: "decimal" | "text";
+  fit: boolean;
 }) {
   const [text, setText] = useState(value);
 
@@ -105,6 +115,7 @@ function CellInput({
       <input
         id={id}
         className={cellClass}
+        style={fit ? { minWidth: fieldWidth(text) } : undefined}
         value={text}
         inputMode={inputMode}
         autoComplete="off"

@@ -123,7 +123,7 @@ export function CatalogScreen({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <p className="max-w-prose text-base leading-relaxed">
         Materials, labor, equipment, subs, and fees for this workspace. Sell price stays visible.
         Unit cost is shown to people who can manage the catalog.

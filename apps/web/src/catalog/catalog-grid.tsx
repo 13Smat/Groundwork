@@ -66,6 +66,7 @@ export function CatalogGrid({
             id={`sku-${item.id}`}
             label={`SKU for ${item.name}`}
             value={item.sku ?? ""}
+            fit
             onCommit={(text) => {
               const sku = text.trim() === "" ? null : text.trim();
               if (sku === item.sku) {
@@ -89,6 +90,7 @@ export function CatalogGrid({
             id={`name-${item.id}`}
             label={`Name for ${item.name}`}
             value={item.name}
+            fit
             onCommit={(text) => {
               const name = text.trim();
               if (name === "") {
@@ -256,8 +258,8 @@ export function CatalogGrid({
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table data-grid="catalog" className="w-full border-collapse text-left text-base">
+    <div className="min-w-0 max-w-full overflow-x-auto" data-catalog-scroll>
+      <table data-grid="catalog" className="w-max min-w-full border-collapse text-left text-base">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>

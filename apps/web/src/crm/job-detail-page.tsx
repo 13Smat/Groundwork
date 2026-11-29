@@ -213,7 +213,12 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
       </div>
       {tab === "overview" ? (
         <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabIndex={0}>
-          <Overview job={row} location={location.data ?? null} workspaceId={workspaceId} />
+          <Overview
+            job={row}
+            location={location.data ?? null}
+            locationFailed={location.isError}
+            workspaceId={workspaceId}
+          />
         </div>
       ) : null}
       {tab === "files" ? (
@@ -245,13 +250,15 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
   );
 }
 
-function Overview({
+export function Overview({
   job,
   location,
+  locationFailed,
   workspaceId,
 }: {
   job: Job;
   location: Location | null;
+  locationFailed: boolean;
   workspaceId: string | undefined;
 }) {
   return (
@@ -275,15 +282,46 @@ function Overview({
           <dd>{formatWhen(job.updated_at)}</dd>
         </div>
       </dl>
-      {location ? (
+      <SiteStatus
+        job={job}
+        location={location}
+        locationFailed={locationFailed}
+        workspaceId={workspaceId}
+      />
+    </div>
+  );
+}
+
+export function SiteStatus({
+  job,
+  location,
+  locationFailed,
+  workspaceId,
+}: {
+  job: Pick<Job, "location_id" | "location_line1" | "point">;
+  location: Location | null;
+  locationFailed: boolean;
+  workspaceId: string | undefined;
+}) {
+  if (!job.location_id) {
+    return <p>No site is linked yet.</p>;
+  }
+  const address = job.location_line1 ?? location?.address.line1 ?? "Linked site";
+  const point = location?.point ?? job.point;
+  return (
+    <div className="flex flex-col gap-3">
+      <p>{address}</p>
+      {point ? (
         <SiteMap
           workspaceId={workspaceId}
-          point={location.point}
-          parcel={location.site_geom}
+          point={point}
+          parcel={location?.site_geom ?? null}
           interactive={false}
         />
+      ) : locationFailed ? (
+        <p>The site address is saved. The map could not be loaded.</p>
       ) : (
-        <p>No site is linked yet.</p>
+        <p>Loading the site map.</p>
       )}
     </div>
   );
