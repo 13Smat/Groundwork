@@ -63,15 +63,6 @@ function watchPage(page: Page): string[] {
   return logs;
 }
 
-async function chooseCapture(page: Page, label: string): Promise<void> {
-  const select = page.getByLabel("Imagery capture");
-  const value = await select.locator("option", { hasText: label }).getAttribute("value");
-  if (!value) {
-    throw new Error(`No imagery option includes ${label}.`);
-  }
-  await select.selectOption(value);
-}
-
 async function expectMapReady(page: Page, logs: readonly string[]): Promise<void> {
   const ready = page.getByText("Map ready", { exact: true });
   const failed = page.getByText("The map could not start");
@@ -144,16 +135,12 @@ test("draw a polygon, line, and point, then switch imagery", async ({ page }) =>
   await expectMapReady(page, logs);
 
   const options = page.getByLabel("Imagery capture").locator("option");
-  await expect(options.first()).toContainText("Helene 2025");
-  await expect(options.first()).toContainText("2025-04-15");
-  await expect(options.first()).toContainText("6 in");
-  await expect(page.getByText("NC Collaboratory at UNC Chapel Hill")).toBeVisible();
-  await expect(
-    page.getByText("This capture is more than 12 months old. New construction may be missing."),
-  ).toBeVisible();
-  await expect(page.getByText("Seamline smears are possible off major roads.")).toBeVisible();
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText("fixture_rgbir");
+  await expect(options.first()).toContainText("2026-01-15");
+  await expect(page.getByText("Synthetic fixture")).toBeVisible();
   const labels = await options.allTextContents();
-  expect(labels.join("\n")).not.toMatch(/google|mapbox|latest viewing/i);
+  expect(labels.join("\n")).not.toMatch(/google|mapbox|latest viewing|Helene|NC Ortho|NAIP/i);
 
   await page.getByRole("radio", { name: "Polygon" }).click();
   await expect(page.getByText("Drawing Aggregate base.")).toBeVisible();
@@ -196,20 +183,6 @@ test("draw a polygon, line, and point, then switch imagery", async ({ page }) =>
   await expectMapReady(page, logs);
   await expect(page.getByText("Server total 1", { exact: true })).toBeVisible();
 
-  await chooseCapture(page, "NC Ortho · 2024-03-15");
-  await expect(page.getByRole("heading", { name: "Switch imagery?" })).toBeVisible();
-  await page.getByRole("button", { name: "Keep this capture" }).click();
-  await expect(page.getByLabel("Imagery capture").locator("option:checked")).toContainText(
-    "2025-04-15",
-  );
-  await chooseCapture(page, "NC Ortho · 2024-03-15");
-  await page.getByRole("button", { name: "Switch capture" }).click();
-  await expect(page.getByLabel("Imagery capture").locator("option:checked")).toContainText(
-    "2024-03-15",
-  );
-  await expect(page.getByText(/different capture/)).toBeVisible();
-  await expect(page.getByText(/Server total \d+ ft²/)).toBeVisible();
-
   await page.getByRole("link", { name: "Back to job" }).click();
   await expect(page.getByRole("tab", { name: "Takeoffs" })).toBeVisible();
   await page.getByRole("tab", { name: "Takeoffs" }).click();
@@ -226,22 +199,21 @@ test("measuring stays blocked when no allowed capture covers the site", async ({
     page.getByRole("alert").filter({ hasText: "Measuring stays blocked" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "New takeoff" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Enter quantities" })).toBeEnabled();
 });
 
-test("a site outside North Carolina shows the NAIP banner", async ({ page }) => {
+test("a site whose only ready capture has no tiles stays blocked for aerial takeoff", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
-  const logs = watchPage(page);
   await signUp(page, "Naip Owner");
   await createJob(page, "1 Prairie Road, Kansas", "Prairie Homes", { lat: "39", lng: "-98" });
   await page.getByRole("tab", { name: "Takeoffs" }).click();
-  await expect(page.getByText("Lower resolution (60 cm, leaf-on).")).toBeVisible();
-  await expect(page.getByText("USDA NAIP")).toBeVisible();
-  await page.getByRole("button", { name: "New takeoff" }).click();
-  await expect(page.getByRole("heading", { name: "Takeoff editor" })).toBeVisible();
-  await expectMapReady(page, logs);
-  const labels = await page.getByLabel("Imagery capture").locator("option").allTextContents();
-  expect(labels.join("\n")).toMatch(/NAIP/);
-  expect(labels.join("\n")).not.toMatch(/Helene|NC Ortho/);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Measuring stays blocked" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "New takeoff" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Enter quantities" })).toBeEnabled();
 });
 
 test("a hole cuts area out of the selected polygon", async ({ page }) => {

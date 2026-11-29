@@ -1,4 +1,5 @@
-import { displayFromMetric } from "@groundwork/geo";
+import { displayFromMetric, measureKindOfUnit, type MeasureKind } from "@groundwork/geo";
+import { canonicalUnit, convertQuantity, isDecimalString } from "@groundwork/pricing";
 import {
   createId,
   DETECTION_RUN_STATUSES,
@@ -36,6 +37,9 @@ import {
   deleteFeature,
   getTakeoff,
   insertTakeoff,
+  listFieldQuantities,
+  readTakeoffItem,
+  type FieldQuantityRow,
   listFeatures,
   listFeaturesInBbox,
   listOverlaps,
@@ -44,6 +48,7 @@ import {
   loadJob,
   locationExists,
   requireMeasurableCapture,
+  saveFieldQuantity,
   summarize,
   updateCapture,
   upsertFeatures,
@@ -133,7 +138,7 @@ const takeoffSchema = z.object({
   location_id: z.string().nullable(),
   lineage_id: z.string(),
   supersedes_id: z.string().nullable(),
-  kind: z.enum(["aerial", "planset"]),
+  kind: z.enum(["aerial", "planset", "field"]),
   imagery_capture_id: z.string().nullable(),
   status: z.enum(["draft", "in_review", "final"]),
   version: z.number().int(),
@@ -142,6 +147,73 @@ const takeoffSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
 });
+
+const fieldQuantitySchema = z.object({
+  id: z.string(),
+  takeoff_item_id: z.string(),
+  name: z.string(),
+  kind: z.enum(["area", "length", "count"]),
+  quantity: z.string(),
+  unit: z.string(),
+});
+
+function presentFieldQuantity(row: FieldQuantityRow): z.infer<typeof fieldQuantitySchema> {
+  const metric = row.kind === "area" ? row.value_m2 : row.kind === "length" ? row.value_m : null;
+  const count = row.kind === "count" ? row.count : null;
+  let quantity = "0";
+  if (count !== null) {
+    quantity = String(count);
+  } else if (metric) {
+    quantity =
+      row.default_unit === "ft2" ||
+      row.default_unit === "yd2" ||
+      row.default_unit === "ft" ||
+      row.default_unit === "acre"
+        ? displayFromMetric(metric, row.default_unit)
+        : convertQuantity(metric, canonicalUnit(row.kind), row.default_unit);
+  }
+  return {
+    id: row.id,
+    takeoff_item_id: row.takeoff_item_id,
+    name: row.name,
+    kind: row.kind,
+    quantity,
+    unit: row.default_unit,
+  };
+}
+
+function storedFieldQuantity(
+  kind: MeasureKind,
+  quantity: string,
+  unit: string,
+): {
+  kind: MeasureKind;
+  valueM2: string | null;
+  valueM: string | null;
+  count: number | null;
+} | null {
+  if (kind === "count") {
+    if (!/^[1-9]\d*$/.test(quantity)) {
+      return null;
+    }
+    return { kind, valueM2: null, valueM: null, count: Number(quantity) };
+  }
+  let canonical: string;
+  try {
+    canonical = convertQuantity(quantity, unit, canonicalUnit(kind));
+  } catch {
+    return null;
+  }
+  if (!isDecimalString(canonical) || Number(canonical) <= 0) {
+    return null;
+  }
+  return {
+    kind,
+    valueM2: kind === "area" ? canonical : null,
+    valueM: kind === "length" ? canonical : null,
+    count: null,
+  };
+}
 
 const summarySchema = z.object({
   items: z.array(
@@ -420,7 +492,7 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
         tags: [...TENANT],
         params: idParams,
         body: z.object({
-          kind: z.enum(["aerial", "planset"]),
+          kind: z.enum(["aerial", "planset", "field"]),
           location_id: z.uuidv7().optional(),
           imagery_capture_id: z.uuidv7().optional(),
         }),
@@ -452,8 +524,11 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
           const capture = await requireMeasurableCapture(trx, body.imagery_capture_id);
           captureId = capture.id;
         }
-        if (body.kind === "planset") {
+        if (body.kind === "planset" || body.kind === "field") {
           locationId = locationId ?? null;
+        }
+        if (body.kind === "field") {
+          captureId = null;
         }
         return insertTakeoff(trx, {
           workspaceId,
@@ -466,6 +541,92 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
       });
       return reply.status(201).send(presentTakeoff(created, []));
     },
+  );
+
+  app.get(
+    "/takeoffs/:id/quantities",
+    {
+      schema: {
+        tags: [...TENANT],
+        params: idParams,
+        response: { 200: z.object({ quantities: z.array(fieldQuantitySchema) }) },
+      },
+    },
+    async (request) =>
+      inWorkspace(request, "read", async ({ trx }) => {
+        const takeoff = await getTakeoff(trx, request.params.id);
+        if (takeoff.kind !== "field") {
+          return { quantities: [] };
+        }
+        const rows = await listFieldQuantities(trx, takeoff.id);
+        return { quantities: rows.map(presentFieldQuantity) };
+      }),
+  );
+
+  app.post(
+    "/takeoffs/:id/quantities",
+    {
+      schema: {
+        tags: [...TENANT],
+        params: idParams,
+        body: z.object({
+          takeoff_item_id: z.uuidv7(),
+          quantity: z.string().trim().min(1).max(40),
+          unit: z.string().trim().min(1).max(20),
+        }),
+        response: { 200: fieldQuantitySchema },
+      },
+    },
+    async (request) =>
+      inWorkspace(request, "write", async ({ trx, workspaceId, member }) => {
+        const takeoff = await getTakeoff(trx, request.params.id);
+        if (takeoff.kind !== "field") {
+          throw conflict("Type quantities on a field takeoff.");
+        }
+        if (takeoff.status === "final") {
+          throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+        }
+        const row = await readTakeoffItem(trx, request.body.takeoff_item_id);
+        if (!row || row.archived_at) {
+          throw notFound("That takeoff item was not found.");
+        }
+        const unitKind = measureKindOfUnit(request.body.unit);
+        if (!unitKind || unitKind !== row.measure_kind) {
+          throw badRequest("That unit does not match the takeoff item.");
+        }
+        if (!isDecimalString(request.body.quantity) || request.body.quantity.startsWith("-")) {
+          throw badRequest("Quantity has to be a positive number.");
+        }
+        const stored = storedFieldQuantity(
+          row.measure_kind,
+          request.body.quantity,
+          request.body.unit,
+        );
+        if (!stored) {
+          throw badRequest("Quantity has to be a positive number.");
+        }
+        await saveFieldQuantity(trx, {
+          workspaceId,
+          memberId: member.id,
+          takeoffId: takeoff.id,
+          takeoffItemId: row.id,
+          kind: stored.kind,
+          valueM2: stored.valueM2,
+          valueM: stored.valueM,
+          count: stored.count,
+        });
+        const saved = (await listFieldQuantities(trx, takeoff.id)).find(
+          (quantity) => quantity.takeoff_item_id === row.id,
+        );
+        if (!saved) {
+          throw new ProblemError({
+            status: 500,
+            title: "Internal Server Error",
+            detail: "The quantity was not saved.",
+          });
+        }
+        return presentFieldQuantity(saved);
+      }),
   );
 
   app.get(

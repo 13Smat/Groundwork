@@ -538,6 +538,20 @@ export async function updateLocation(
   }
 }
 
+export async function locationInUse(trx: Db, id: string): Promise<boolean> {
+  const used = await sql<{ used: boolean }>`
+    select (
+      exists(select 1 from job where location_id = ${id}::uuid)
+      or exists(select 1 from takeoff where location_id = ${id}::uuid)
+    ) as used
+  `.execute(trx);
+  return Boolean(used.rows[0]?.used);
+}
+
+export async function deleteLocation(trx: Db, id: string): Promise<void> {
+  await sql`delete from location where id = ${id}::uuid`.execute(trx);
+}
+
 function selectJobs(where: ReturnType<typeof sql>, limit: number) {
   return sql<JobView>`
     select

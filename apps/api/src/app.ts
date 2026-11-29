@@ -35,7 +35,7 @@ export async function buildApp(options?: {
   imagery?: Omit<ImageryRouteOptions, "db" | "auth" | "adminAuth"> & {
     db?: ImageryRouteOptions["db"];
   };
-  proposals?: Pick<ProposalContext, "dispatch"> & {
+  proposals?: Pick<ProposalContext, "dispatch" | "readRenderJob"> & {
     esign?: EsignProvider;
     files?: ProposalFiles;
     renderPdf?: (html: string) => Promise<Buffer>;
@@ -123,6 +123,7 @@ export async function buildApp(options?: {
       authPool: options.database.auth,
       auth,
       dispatch: options.proposals?.dispatch,
+      readRenderJob: options.proposals?.readRenderJob,
       esign: options.proposals?.esign,
       files: options.proposals?.files,
       renderPdf: options.proposals?.renderPdf,

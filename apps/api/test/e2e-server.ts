@@ -16,7 +16,11 @@ import { createDb, createPool } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
 import { createLogger } from "../src/logging.js";
 import { closeProposalBrowser } from "../src/proposals/pdf.js";
-import { enqueueProposalRender, registerProposalRenderWorker } from "../src/proposals/queue.js";
+import {
+  enqueueProposalRender,
+  readProposalRenderJob,
+  registerProposalRenderWorker,
+} from "../src/proposals/queue.js";
 import { startQueue } from "../src/queue.js";
 import { ensureBucket, putObject } from "../src/storage/s3.js";
 
@@ -67,7 +71,10 @@ await registerProposalRenderWorker(boss, tenantDb);
 const app = await buildApp({
   logger: createLogger("e2e"),
   database: { app: pool, auth: authPool },
-  proposals: { dispatch: (message) => enqueueProposalRender(boss, message) },
+  proposals: {
+    dispatch: (message) => enqueueProposalRender(boss, message),
+    readRenderJob: (jobId) => readProposalRenderJob(boss, jobId),
+  },
 });
 process.on("SIGTERM", () => {
   void closeProposalBrowser().then(() =>

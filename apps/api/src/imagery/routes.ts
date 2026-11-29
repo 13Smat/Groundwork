@@ -268,6 +268,7 @@ async function listCaptures(
     from imagery_capture c
     join imagery_source s on s.id = c.source_id
     where c.status = 'ready'
+      and c.cog_key is not null
       and s.allows_tracing = true
       and s.verified_at is not null
       and st_intersects(

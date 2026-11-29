@@ -17,6 +17,7 @@ describe("migration files", () => {
       "0016_proposals.sql",
       "0017_esign_work_order.sql",
       "0018_member_role_invoker.sql",
+      "0019_field_quantity.sql",
     ]);
   });
 });
