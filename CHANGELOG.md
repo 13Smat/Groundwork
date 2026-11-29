@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Office UI bug pass (2026-11-29)
+
+- On a phone, the signed-in shell hides the office links behind a Menu button. The button sets `aria-expanded` and `aria-controls`, is at least 44px, moves focus into the list when opened, and returns focus on Escape. A dialog that is already open keeps Escape. At 768px and up the sidebar is unchanged.
+- The catalog item table scrolls inside its own container. The page width follows the viewport. Name and SKU fields grow with the text, so a starter name such as "Container shrub" stays readable.
+- Activating a recipe version updates the version list without a reload. The family list passes the query `AbortSignal`. The route cancels that query, writes the saved status into the cache, and then invalidates.
+- An estimate group heading shows the takeoff quantity at the same half-even four decimal places as the line quantity.
+- A member with `crm.*` can edit a client and can delete it after confirmation. Delete archives the client through the existing route. The same member can edit a location address and notes. There is no location delete route in spec 03 or the API, so the screen does not add one. Foreman and crew do not see the write controls. The API still enforces the role.
+- A job overview uses the site already returned on the job. "No site is linked yet." appears only when `location_id` is null.
+
 ### Public token 404 parity and the WITH CHECK audit
 
 - `GET` and `POST /public/proposals/:token`, and `POST /public/proposals/:token/sign`, return one 404 problem+json for an unknown token, a voided proposal, an expired proposal, a superseded estimate, and a token that no longer matches the proposal hash. `type` is `about:blank`, `title` is `Not Found`, `detail` is `This link isn't available.`, and `instance` is `/public/proposals/{token}`. The body and the headers do not say which case it was. ADR 0024 supersedes the 410 in ADR 0021. The handler hashes the token and looks it up before it decides. A value longer than 200 characters is hashed from a prefix. The server log records `unknown`, `void`, `expired`, `superseded`, or `used` and does not include the token or its hash. A replaced link deletes the old row, so that token is `unknown`.
