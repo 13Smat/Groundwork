@@ -16,6 +16,7 @@ export function useWorkspace() {
     memberId: membership?.id,
     currency: workspace.data?.currency ?? "USD",
     aiAssist: workspace.data?.features?.ai_assist === true,
+    permissions: membership?.permissions ?? [],
     ready: Boolean(workspaceId),
   };
 }

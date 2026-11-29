@@ -1,14 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { api } from "../session";
+import { LocationForm, type LocationPatch } from "./location-form";
 import { message } from "./messages";
 import { SiteMap } from "./site-map";
 import type { Job, Location } from "./types";
 import { useWorkspace } from "./workspace";
 
 export function LocationPage({ locationId }: { locationId: string }) {
-  const { workspaceId } = useWorkspace();
+  const { workspaceId, permissions } = useWorkspace();
+  const canWrite = permissions.includes("crm.*");
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
   const location = useQuery({
     queryKey: ["location", locationId],
     queryFn: () => api<Location>(`/locations/${locationId}`),
@@ -32,6 +38,23 @@ export function LocationPage({ locationId }: { locationId: string }) {
   }
 
   const row = location.data;
+
+  async function onSave(patch: LocationPatch) {
+    setSaving(true);
+    setFormError("");
+    try {
+      await api(`/locations/${locationId}`, { method: "PATCH", body: JSON.stringify(patch) });
+      await queryClient.invalidateQueries({ queryKey: ["location", locationId] });
+      await queryClient.invalidateQueries({ queryKey: ["locations"] });
+      await queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      await queryClient.invalidateQueries({ queryKey: ["job"] });
+    } catch (err) {
+      setFormError(message(err, "Could not save the location."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const address = [row.address.line1, row.address.city, row.address.region, row.address.postal_code]
     .filter((part) => part && part.trim() !== "")
     .join(", ");
@@ -41,6 +64,16 @@ export function LocationPage({ locationId }: { locationId: string }) {
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-semibold">{row.address.line1 ?? "Site"}</h2>
       <p>{address || "No street address"}</p>
+      {canWrite ? (
+        <LocationForm
+          key={`${row.address.line1 ?? ""}|${row.address.city ?? ""}|${row.notes ?? ""}`}
+          address={row.address}
+          notes={row.notes}
+          saving={saving}
+          error={formError}
+          onSave={onSave}
+        />
+      ) : null}
       {row.client_id ? (
         <p>
           <Link to="/clients/$clientId" params={{ clientId: row.client_id }} className="underline">
