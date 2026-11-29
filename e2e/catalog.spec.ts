@@ -85,6 +85,7 @@ test("a recipe validates, previews, and versions without changing the active for
   await expect(page.getByRole("columnheader", { name: "Cost" })).toBeVisible();
 
   await page.getByRole("button", { name: "Activate version 1" }).click();
+  await expect(page.getByRole("link", { name: "Version 1, active" })).toBeVisible();
   await expect(page.locator("#recipe-version-banner")).toContainText(
     "Saving edits creates version 2 as a draft",
   );

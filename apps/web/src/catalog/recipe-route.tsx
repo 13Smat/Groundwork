@@ -17,9 +17,10 @@ import {
   updateRecipe,
   validateFormulaRequest,
 } from "./client";
+import { recipeFamilyQuery, rememberRecipe } from "./recipe-cache";
 import { RecipeBuilder } from "./recipe-builder";
 import { CatalogSectionNav } from "./section-nav";
-import type { PreviewBody, RecipeWrite } from "./types";
+import type { PreviewBody, Recipe, RecipeWrite } from "./types";
 
 function useWorkspaceId(): string | undefined {
   const profile = useQuery({ queryKey: ["me"], queryFn: loadMe });
@@ -31,7 +32,7 @@ export function RecipeIndexRoute() {
   const workspaceId = profile.data ? activeWorkspace(profile.data)?.workspace_id : undefined;
   const recipes = useQuery({
     queryKey: ["cost-recipes", workspaceId, "list"],
-    queryFn: () => listRecipes(workspaceId ?? ""),
+    queryFn: ({ signal }) => listRecipes(workspaceId ?? "", { signal }),
     enabled: Boolean(workspaceId),
   });
   const manage = canManageCatalog(profile.data);
@@ -118,17 +119,12 @@ function RecipeEditor({ recipeId }: { recipeId: string | null }) {
   const workspaceId = useWorkspaceId();
   const recipe = useQuery({
     queryKey: ["cost-recipe", workspaceId, recipeId],
-    queryFn: () => getRecipe(workspaceId ?? "", recipeId ?? ""),
+    queryFn: ({ signal }) => getRecipe(workspaceId ?? "", recipeId ?? "", signal),
     enabled: Boolean(workspaceId && recipeId),
   });
   const familyId = recipe.data?.family_id;
   const versions = useQuery({
-    queryKey: ["cost-recipes", workspaceId, "family", familyId],
-    queryFn: () =>
-      listRecipes(workspaceId ?? "", {
-        familyId: familyId ?? "",
-        includeArchived: true,
-      }),
+    ...recipeFamilyQuery(workspaceId ?? "", familyId ?? ""),
     enabled: Boolean(workspaceId && familyId),
   });
   const catalog = useQuery({
@@ -177,11 +173,17 @@ function RecipeEditor({ recipeId }: { recipeId: string | null }) {
   }
 
   const current = recipe.data ?? null;
+  const publish = async (saved: Recipe) => {
+    await client.cancelQueries({ queryKey: ["cost-recipes", workspaceId] });
+    await client.cancelQueries({ queryKey: ["cost-recipe", workspaceId, saved.id] });
+    rememberRecipe(client, workspaceId, saved);
+    await client.invalidateQueries({ queryKey: ["cost-recipes", workspaceId] });
+    await client.invalidateQueries({ queryKey: ["cost-recipe", workspaceId, saved.id] });
+  };
   const save = async (body: RecipeWrite) => {
     if (recipeId && current) {
       const saved = await updateRecipe(workspaceId, recipeId, body);
-      client.setQueryData(["cost-recipe", workspaceId, saved.id], saved);
-      await client.invalidateQueries({ queryKey: ["cost-recipes", workspaceId] });
+      await publish(saved);
       if (saved.id !== current.id) {
         setNotice({
           id: saved.id,
@@ -194,8 +196,7 @@ function RecipeEditor({ recipeId }: { recipeId: string | null }) {
       return;
     }
     const saved = await createRecipe(workspaceId, body);
-    client.setQueryData(["cost-recipe", workspaceId, saved.id], saved);
-    await client.invalidateQueries({ queryKey: ["cost-recipes", workspaceId] });
+    await publish(saved);
     await navigate({ to: "/catalog/recipes/$recipeId", params: { recipeId: saved.id } });
   };
 
@@ -222,8 +223,7 @@ function RecipeEditor({ recipeId }: { recipeId: string | null }) {
             return;
           }
           const saved = await updateRecipe(workspaceId, recipeId, { status: "active" });
-          client.setQueryData(["cost-recipe", workspaceId, saved.id], saved);
-          await client.invalidateQueries({ queryKey: ["cost-recipes", workspaceId] });
+          await publish(saved);
           setNotice({ id: saved.id, text: "Version activated." });
         }}
       />
