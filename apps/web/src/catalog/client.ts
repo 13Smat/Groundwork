@@ -123,7 +123,7 @@ export function updateTakeoffItem(
 
 export function listRecipes(
   workspaceId: string,
-  query?: { familyId?: string; includeArchived?: boolean },
+  query?: { familyId?: string; includeArchived?: boolean; signal?: AbortSignal },
 ): Promise<{ recipes: RecipeSummary[] }> {
   const params = new URLSearchParams();
   if (query?.includeArchived) {
@@ -133,11 +133,17 @@ export function listRecipes(
     params.set("family_id", query.familyId);
   }
   const suffix = params.size > 0 ? `?${params.toString()}` : "";
-  return api(`/cost-recipes${suffix}`, { headers: workspaceHeaders(workspaceId) });
+  return api(`/cost-recipes${suffix}`, {
+    headers: workspaceHeaders(workspaceId),
+    ...(query?.signal ? { signal: query.signal } : {}),
+  });
 }
 
-export function getRecipe(workspaceId: string, id: string): Promise<Recipe> {
-  return api(`/cost-recipes/${id}`, { headers: workspaceHeaders(workspaceId) });
+export function getRecipe(workspaceId: string, id: string, signal?: AbortSignal): Promise<Recipe> {
+  return api(`/cost-recipes/${id}`, {
+    headers: workspaceHeaders(workspaceId),
+    ...(signal ? { signal } : {}),
+  });
 }
 
 export function createRecipe(workspaceId: string, body: RecipeWrite): Promise<Recipe> {

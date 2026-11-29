@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { AppShell } from "./shell";
 import { PrimaryNav } from "./nav";
@@ -10,6 +10,29 @@ import { TextField } from "./text-field";
 
 afterEach(() => {
   cleanup();
+});
+
+function installMatchMedia(narrow: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes("max-width") ? narrow : !narrow,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false;
+      },
+      addListener() {},
+      removeListener() {},
+      onchange: null,
+    }),
+  });
+}
+
+beforeEach(() => {
+  installMatchMedia(false);
 });
 
 const items = [
@@ -44,6 +67,50 @@ describe("PrimaryNav", () => {
 });
 
 describe("AppShell", () => {
+  it("keeps the primary links in the sidebar on a wide screen", () => {
+    render(
+      <AppShell title="Office" nav={<PrimaryNav items={items} currentPath="/" />}>
+        <p>Hello</p>
+      </AppShell>,
+    );
+    expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Jobs" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("link", { name: "Office" })).toBeTruthy();
+  });
+
+  it("collapses the primary links behind a menu on a phone", async () => {
+    installMatchMedia(true);
+    const user = userEvent.setup();
+    render(
+      <AppShell title="Office" nav={<PrimaryNav items={items} currentPath="/" />}>
+        <p>Hello</p>
+      </AppShell>,
+    );
+
+    const menu = await screen.findByRole("button", { name: "Menu" });
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(menu.getAttribute("aria-controls")).toBe("primary-nav");
+    expect(menu.className).toContain("min-h-11");
+    expect(menu.className).toContain("min-w-11");
+    expect(screen.queryByRole("link", { name: "Office" })).toBeNull();
+
+    await user.click(menu);
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    const office = screen.getByRole("link", { name: "Office" });
+    expect(document.activeElement).toBe(office);
+    expect(screen.getByRole("link", { name: "Jobs" })).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(menu);
+    expect(screen.queryByRole("link", { name: "Office" })).toBeNull();
+
+    await user.click(menu);
+    await user.click(screen.getByRole("link", { name: "Estimates" }));
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("link", { name: "Estimates" })).toBeNull();
+  });
+
   it("opens keyboard help and closes it with Escape", async () => {
     const user = userEvent.setup();
     render(

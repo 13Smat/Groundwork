@@ -9,9 +9,12 @@ import type { CatalogItem, CatalogPatch } from "./types";
 const wrap = "border-b border-line py-2 pr-2 align-top";
 const head = "border-b border-line py-2 pr-2 text-left font-semibold";
 
-function ReadOnly({ label, value }: { label: string; value: string }) {
+function ReadOnly({ label, value, fit = false }: { label: string; value: string; fit?: boolean }) {
   return (
-    <span className="inline-flex min-h-11 items-center">
+    <span
+      className="inline-flex min-h-11 items-center"
+      style={fit ? { minWidth: `max(7rem, ${Math.max(value.length, 1) + 2}ch)` } : undefined}
+    >
       <span className="sr-only">{label}</span>
       {value === "" ? "—" : value}
     </span>
@@ -66,6 +69,7 @@ export function CatalogGrid({
             id={`sku-${item.id}`}
             label={`SKU for ${item.name}`}
             value={item.sku ?? ""}
+            fit
             onCommit={(text) => {
               const sku = text.trim() === "" ? null : text.trim();
               if (sku === item.sku) {
@@ -75,7 +79,7 @@ export function CatalogGrid({
             }}
           />
         ) : (
-          <ReadOnly label={`SKU for ${item.name}`} value={item.sku ?? ""} />
+          <ReadOnly label={`SKU for ${item.name}`} value={item.sku ?? ""} fit />
         ),
     },
     {
@@ -89,6 +93,7 @@ export function CatalogGrid({
             id={`name-${item.id}`}
             label={`Name for ${item.name}`}
             value={item.name}
+            fit
             onCommit={(text) => {
               const name = text.trim();
               if (name === "") {
@@ -102,7 +107,7 @@ export function CatalogGrid({
             }}
           />
         ) : (
-          <ReadOnly label={`Name for ${item.name}`} value={item.name} />
+          <ReadOnly label={`Name for ${item.name}`} value={item.name} fit />
         ),
     },
     {
@@ -256,8 +261,8 @@ export function CatalogGrid({
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table data-grid="catalog" className="w-full border-collapse text-left text-base">
+    <div data-catalog-scroll className="min-w-0 max-w-full overflow-x-auto">
+      <table data-grid="catalog" className="w-max min-w-full border-collapse text-left text-base">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>

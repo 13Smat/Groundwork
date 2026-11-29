@@ -1,16 +1,22 @@
 import { Button, SelectField, TextField } from "@groundwork/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { api } from "../session";
+import { ClientForm, type ClientPatch } from "./client-form";
 import { stageLabel } from "./format";
 import { message } from "./messages";
 import type { Client, Contact, Job, Location } from "./types";
 import { useWorkspace } from "./workspace";
 
 export function ClientDetailPage({ clientId }: { clientId: string }) {
-  const { workspaceId } = useWorkspace();
+  const { workspaceId, permissions } = useWorkspace();
+  const canWrite = permissions.includes("crm.*");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
   const client = useQuery({
     queryKey: ["client", clientId],
     queryFn: () => api<Client>(`/clients/${clientId}`),
@@ -49,16 +55,55 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
   );
   const clientJobs = (jobs.data?.jobs ?? []).filter((job) => job.client_id === clientId);
 
+  async function onSave(patch: ClientPatch) {
+    setSaving(true);
+    setFormError("");
+    try {
+      await api(`/clients/${clientId}`, { method: "PATCH", body: JSON.stringify(patch) });
+      await queryClient.invalidateQueries({ queryKey: ["client", clientId] });
+      await queryClient.invalidateQueries({ queryKey: ["clients"] });
+    } catch (err) {
+      setFormError(message(err, "Could not save the client."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onDelete() {
+    setSaving(true);
+    setFormError("");
+    try {
+      await api(`/clients/${clientId}`, { method: "DELETE" });
+      await queryClient.invalidateQueries({ queryKey: ["clients"] });
+      await navigate({ to: "/clients" });
+    } catch (err) {
+      setFormError(message(err, "Could not delete the client."));
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <header>
         <h2 className="text-2xl font-semibold">{row.name}</h2>
-        <p>
-          {row.type}
-          {row.email ? ` · ${row.email}` : ""}
-          {row.phone ? ` · ${row.phone}` : ""}
-        </p>
+        {canWrite ? null : (
+          <p>
+            {row.type}
+            {row.email ? ` · ${row.email}` : ""}
+            {row.phone ? ` · ${row.phone}` : ""}
+          </p>
+        )}
       </header>
+      {canWrite ? (
+        <ClientForm
+          key={`${row.name}|${row.type}|${row.email ?? ""}|${row.phone ?? ""}`}
+          client={row}
+          saving={saving}
+          error={formError}
+          onSave={onSave}
+          onDelete={onDelete}
+        />
+      ) : null}
       <section className="flex flex-col gap-3">
         <h3 className="text-xl font-semibold">Contacts</h3>
         <ContactForm clientId={clientId} />

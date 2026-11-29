@@ -95,6 +95,30 @@ describe("catalog grid", () => {
     expect(screen.queryByText("10.00")).toBeNull();
     expect(screen.getByText("20.00")).toBeTruthy();
   });
+
+  it("scrolls the item table and keeps a long name and SKU fully in the field", () => {
+    const shrub = { ...stone, id: "shrub", name: "Container shrub", sku: "GW-MAT-SHRUB" };
+    const { container } = render(
+      <CatalogGrid
+        caption="Materials"
+        items={[shrub]}
+        canManage
+        onPatch={vi.fn()}
+        onOpen={vi.fn()}
+        onError={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    const scroller = container.querySelector("[data-catalog-scroll]");
+    expect(scroller?.className).toContain("overflow-x-auto");
+    expect(scroller?.className).toContain("min-w-0");
+    const name = screen.getByLabelText("Name for Container shrub") as HTMLInputElement;
+    const sku = screen.getByLabelText("SKU for Container shrub") as HTMLInputElement;
+    expect(name.value).toBe("Container shrub");
+    expect(sku.value).toBe("GW-MAT-SHRUB");
+    expect(name.style.minWidth).toBe(`max(7rem, ${name.value.length + 2}ch)`);
+    expect(sku.style.minWidth).toBe(`max(7rem, ${sku.value.length + 2}ch)`);
+  });
 });
 
 describe("csv import", () => {
