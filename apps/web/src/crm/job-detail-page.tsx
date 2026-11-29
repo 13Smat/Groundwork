@@ -6,6 +6,7 @@ import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { api } from "../session";
 import { formatCents, formatWhen, memberName, stageLabel } from "./format";
 import { message } from "./messages";
+import { SiteLine } from "./job-site";
 import { SiteMap } from "./site-map";
 import { StageMove } from "./stage-move";
 import type { ActivityEvent, Job, JobFile, Location, Note, Task } from "./types";
@@ -275,16 +276,17 @@ function Overview({
           <dd>{formatWhen(job.updated_at)}</dd>
         </div>
       </dl>
-      {location ? (
-        <SiteMap
-          workspaceId={workspaceId}
-          point={location.point}
-          parcel={location.site_geom}
-          interactive={false}
-        />
-      ) : (
-        <p>No site is linked yet.</p>
-      )}
+      <div className="flex flex-col gap-3">
+        <SiteLine job={job} />
+        {job.location_id && (location || job.point) ? (
+          <SiteMap
+            workspaceId={workspaceId}
+            point={location?.point ?? job.point}
+            parcel={location?.site_geom ?? null}
+            interactive={false}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
