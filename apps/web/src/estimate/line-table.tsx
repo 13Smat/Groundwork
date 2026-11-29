@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 
 import { formatCents } from "../crm/format";
 import { groupLines, overrideMap, variableKeys } from "./group";
+import { formatQuantity } from "./quantity";
 import type { EstimateLine } from "./types";
 
 const inputClass =
@@ -55,7 +56,7 @@ export function LineTable({
                 {group.title}
                 {group.lines[0]?.input_qty ? (
                   <span className="ml-2 text-base font-normal">
-                    {group.lines[0].input_qty} {group.lines[0].input_unit}
+                    {formatQuantity(group.lines[0].input_qty)} {group.lines[0].input_unit}
                   </span>
                 ) : null}
               </th>
