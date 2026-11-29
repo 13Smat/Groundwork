@@ -43,7 +43,58 @@ describe("PrimaryNav", () => {
   });
 });
 
+function matchMedia(matches: boolean): void {
+  window.matchMedia = ((query: string) => ({
+    matches,
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent() {
+      return false;
+    },
+  })) as typeof window.matchMedia;
+}
+
 describe("AppShell", () => {
+  it("keeps the primary links in the sidebar on a wide screen", () => {
+    matchMedia(true);
+    render(
+      <AppShell title="Office" nav={<PrimaryNav items={items} currentPath="/" />}>
+        <p>Hello</p>
+      </AppShell>,
+    );
+    expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Jobs" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("link", { name: "Office" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("collapses the primary links behind a menu button on a phone", async () => {
+    const user = userEvent.setup();
+    matchMedia(false);
+    render(
+      <AppShell title="Office" nav={<PrimaryNav items={items} currentPath="/" />}>
+        <p>Hello</p>
+      </AppShell>,
+    );
+
+    const menu = screen.getByRole("button", { name: "Menu" });
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("link", { name: "Jobs" })).toBeNull();
+
+    await user.click(menu);
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    const jobs = screen.getByRole("link", { name: "Jobs" });
+    expect(jobs).toBeTruthy();
+    jobs.focus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("link", { name: "Jobs" })).toBeNull();
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(menu);
+  });
+
   it("opens keyboard help and closes it with Escape", async () => {
     const user = userEvent.setup();
     render(
