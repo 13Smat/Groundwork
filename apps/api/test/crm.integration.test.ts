@@ -93,12 +93,16 @@ async function createWorkspace(cookie: string, name: string): Promise<{ id: stri
   return response.json();
 }
 
-function headers(cookie: string, workspaceId: string): Record<string, string> {
+function headers(
+  cookie: string,
+  workspaceId: string,
+  options?: { json?: boolean },
+): Record<string, string> {
   return {
     ...BROWSER,
     cookie,
     "x-workspace-id": workspaceId,
-    "content-type": "application/json",
+    ...(options?.json === false ? {} : { "content-type": "application/json" }),
   };
 }
 
@@ -225,7 +229,7 @@ describe("crm and jobs", () => {
     const blocked = await requireApp().inject({
       method: "DELETE",
       url: `/locations/${job.location_id}`,
-      headers: headers(owner.cookie, workspace.id),
+      headers: headers(owner.cookie, workspace.id, { json: false }),
     });
     expect(blocked.statusCode, blocked.body).toBe(409);
     expect(blocked.json().detail).toBe("This site is still used by a job or a takeoff.");
@@ -240,7 +244,7 @@ describe("crm and jobs", () => {
     const removed = await requireApp().inject({
       method: "DELETE",
       url: `/locations/${spare.json().id}`,
-      headers: headers(owner.cookie, workspace.id),
+      headers: headers(owner.cookie, workspace.id, { json: false }),
     });
     expect(removed.statusCode, removed.body).toBe(204);
     const missing = await requireApp().inject({
