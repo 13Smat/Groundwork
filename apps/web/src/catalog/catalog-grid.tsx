@@ -259,7 +259,7 @@ export function CatalogGrid({
 
   return (
     <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)]">
-      <div className="min-w-0 overflow-x-auto" data-catalog-scroll>
+      <div className="relative min-w-0 overflow-x-auto" data-catalog-scroll>
         <table data-grid="catalog" className="w-max min-w-full border-collapse text-left text-base">
           <caption className="sr-only">{caption}</caption>
           <thead>
