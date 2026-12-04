@@ -135,6 +135,7 @@ export function CatalogScreen({
       ) : null}
       {notice ? <p role="status">{notice}</p> : null}
       <Tabs
+        className="w-full min-w-0"
         value={kind}
         onValueChange={(value) => {
           if (isCatalogKind(value)) {
@@ -174,7 +175,7 @@ export function CatalogScreen({
             {item === kind ? (
               <>
                 {canManage ? (
-                  <form key={kind} onSubmit={addItem} className="grid gap-4 md:grid-cols-2">
+                  <form key={kind} onSubmit={addItem} className="grid min-w-0 gap-4 md:grid-cols-2">
                     <TextField id="new-name" name="name" label="New item name" required />
                     <TextField
                       id="new-unit"

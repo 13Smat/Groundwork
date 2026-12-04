@@ -6,7 +6,8 @@
 
 - Signed-in pages keep one nav. Below 48rem it stays behind a Menu button with `aria-expanded`. Escape closes the dialog and returns focus to the button. The wide layout still shows the links in the sidebar.
 - A field takeoff stores a typed area, length, or count with no geometry and no imagery capture. `POST /takeoffs/:id/quantities` writes the canonical metric. The office button is Enter quantities, and Create estimate uses the existing `from_takeoff_id` path. Migration `0019_field_quantity.sql`. ADR 0025.
-- The catalog item table scrolls inside its own container. Name and SKU fields grow with the text, up to 48 characters.
+- The catalog item table scrolls inside its own container, and the catalog page stays within the phone viewport. Name and SKU fields grow with the text, up to 48 characters, including the field's padding.
+- Migration `0019_field_quantity.sql` finds the existing measurement geometry check by the stored function name `st_geometrytype`. Postgres prints that name in lowercase, so a case-sensitive match on `ST_GeometryType` never found the check.
 - Activating a recipe version updates the family list in the client cache before the refetch, so the row leaves draft without a reload.
 - An estimate group heading rounds `input_qty` with `roundQty`, the same function as the line quantity.
 - Client and site screens can edit the record and delete it after a confirm dialog. `DELETE /locations/:id` returns 409 when a job or takeoff still uses the site. Spec 03 lists no location delete. See `docs/specs/OPEN-QUESTIONS.md`.

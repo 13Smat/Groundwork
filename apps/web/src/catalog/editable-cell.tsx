@@ -12,7 +12,7 @@ function moveGridFocus(grid: string, row: number, col: number): void {
 
 export function fieldWidth(value: string): string {
   const chars = Math.min(Math.max(value.length + 1, 12), 48);
-  return `${chars}ch`;
+  return `calc(${chars}ch + 1.5rem)`;
 }
 
 export function EditableCell({

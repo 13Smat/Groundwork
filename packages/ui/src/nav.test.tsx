@@ -86,6 +86,8 @@ describe("AppShell", () => {
 
     await user.click(menu);
     expect(menu.getAttribute("aria-expanded")).toBe("true");
+    const office = screen.getByRole("link", { name: "Office" });
+    expect(document.activeElement).toBe(office);
     const jobs = screen.getByRole("link", { name: "Jobs" });
     expect(jobs).toBeTruthy();
     jobs.focus();

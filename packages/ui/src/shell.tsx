@@ -69,7 +69,12 @@ export function AppShell({
                     Menu
                   </button>
                 </DialogTrigger>
-                <DialogContent title="Menu" description="Office sections." placement="end">
+                <DialogContent
+                  title="Menu"
+                  description="Office sections."
+                  placement="end"
+                  initialFocusSelector="a"
+                >
                   <div onClick={(event) => closeOnLink(event, () => setMenuOpen(false))}>{nav}</div>
                 </DialogContent>
               </Dialog>
