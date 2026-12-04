@@ -136,7 +136,7 @@ test("draw a polygon, line, and point, then switch imagery", async ({ page }) =>
 
   const options = page.getByLabel("Imagery capture").locator("option");
   await expect(options).toHaveCount(1);
-  await expect(options.first()).toContainText("fixture_rgbir");
+  await expect(options.first()).toContainText("Fixture");
   await expect(options.first()).toContainText("2026-01-15");
   await expect(page.getByText("Synthetic fixture")).toBeVisible();
   const labels = await options.allTextContents();

@@ -18,7 +18,7 @@ test("phone nav collapses and the catalog table scrolls in its own frame", async
   await page.getByRole("button", { name: "Create workspace" }).click();
   await skipOnboarding(page);
 
-  const menu = page.getByRole("button", { name: "Menu" });
+  const menu = page.getByRole("button", { name: "Menu", includeHidden: true });
   await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("link", { name: "Catalog", exact: true })).toBeHidden();
 

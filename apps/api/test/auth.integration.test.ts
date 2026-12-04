@@ -60,6 +60,7 @@ const TENANT_ROUTES = [
   "get /locations/{id}",
   "get /locations/{id}/parcels",
   "patch /locations/{id}",
+  "delete /locations/{id}",
   "post /locations/resolve",
   "get /jobs",
   "post /jobs",
@@ -79,6 +80,8 @@ const TENANT_ROUTES = [
   "get /jobs/{id}/takeoffs",
   "get /takeoffs/{id}",
   "patch /takeoffs/{id}",
+  "get /takeoffs/{id}/quantities",
+  "post /takeoffs/{id}/quantities",
   "get /takeoffs/{id}/export",
   "get /takeoffs/{id}/measurements",
   "get /takeoffs/{id}/measurements/tiles/{z}/{x}/{y}",
@@ -328,6 +331,8 @@ function tenantPayload(
       };
     case "patch /takeoffs/{id}":
       return { status: "in_review" };
+    case "post /takeoffs/{id}/quantities":
+      return { takeoff_item_id: createId(), quantity: "1", unit: "ft2" };
     case "put /takeoffs/{id}/measurements":
       return { features: [] };
     case "post /takeoffs/{id}/assist":
