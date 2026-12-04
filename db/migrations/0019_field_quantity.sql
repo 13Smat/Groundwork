@@ -21,13 +21,20 @@ begin
   end if;
   execute format('alter table takeoff drop constraint %I', constraint_name);
 
+  -- pg_get_constraintdef prints the catalog name st_geometrytype, not ST_GeometryType.
   select con.conname into constraint_name
   from pg_constraint con
   where con.conrelid = 'measurement'::regclass
     and con.contype = 'c'
-    and pg_get_constraintdef(con.oid) like '%ST_GeometryType%';
+    and pg_get_constraintdef(con.oid) ilike '%st_geometrytype%';
   if constraint_name is null then
-    raise exception 'measurement geometry check was not found';
+    raise exception 'measurement geometry check was not found. definitions: %',
+      (
+        select string_agg(pg_get_constraintdef(con.oid), ' | ')
+        from pg_constraint con
+        where con.conrelid = 'measurement'::regclass
+          and con.contype = 'c'
+      );
   end if;
   execute format('alter table measurement drop constraint %I', constraint_name);
 end $$;
