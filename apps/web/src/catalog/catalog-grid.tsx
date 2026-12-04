@@ -258,38 +258,40 @@ export function CatalogGrid({
   }
 
   return (
-    <div className="w-full min-w-0 max-w-full overflow-x-auto" data-catalog-scroll>
-      <table data-grid="catalog" className="w-max min-w-full border-collapse text-left text-base">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column.header} scope="col" className={head}>
-                {column.header}
-              </th>
-            ))}
-            <th scope="col" className={head}>
-              Details
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, row) => (
-            <tr key={item.id}>
-              {columns.map((column, col) => (
-                <td key={column.header} className={wrap}>
-                  {column.cell(item, row, col)}
-                </td>
+    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)]">
+      <div className="min-w-0 overflow-x-auto" data-catalog-scroll>
+        <table data-grid="catalog" className="w-max min-w-full border-collapse text-left text-base">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column.header} scope="col" className={head}>
+                  {column.header}
+                </th>
               ))}
-              <td className={wrap}>
-                <Button variant="secondary" onClick={() => onOpen(item)}>
-                  Details for {item.name}
-                </Button>
-              </td>
+              <th scope="col" className={head}>
+                Details
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((item, row) => (
+              <tr key={item.id}>
+                {columns.map((column, col) => (
+                  <td key={column.header} className={wrap}>
+                    {column.cell(item, row, col)}
+                  </td>
+                ))}
+                <td className={wrap}>
+                  <Button variant="secondary" onClick={() => onOpen(item)}>
+                    Details for {item.name}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

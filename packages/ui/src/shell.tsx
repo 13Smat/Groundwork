@@ -90,7 +90,10 @@ export function AppShell({
               <KeyboardHelp />
             </div>
           </header>
-          <main id="main" className="mx-auto w-full min-w-0 max-w-[96rem] px-4 py-6">
+          <main
+            id="main"
+            className="mx-auto w-full min-w-0 max-w-[96rem] overflow-x-clip px-4 py-6"
+          >
             {children}
           </main>
         </div>
