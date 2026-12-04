@@ -54,3 +54,13 @@ Spec 04 also requires `verified_at` to be set before a capture is served. The AP
 - Write an ADR in `docs/adr/` for any decision. Start from `docs/adr/0000-template.md`.
 - Leave a handoff note from `docs/handoff-template.md` when stopping mid-ticket. Remove it when the ticket is done.
 - Spec questions get flagged in the PR and in `docs/specs/OPEN-QUESTIONS.md`. They do not get guessed.
+
+## Tracking
+
+Tracking lives in GitHub Issues; Notion is retired.
+
+- Tickets are GitHub issues in [13Smat/Groundwork](https://github.com/13Smat/Groundwork/issues). Do not create, update, or read tickets in Notion. The old Notion Tasks board is read-only history, and issues migrated from it end with a `Migrated from Notion:` link.
+- Labels carry the workflow: `stage:backlog` → `stage:ready` → `stage:in-progress` → `stage:review`, then the issue is closed when the PR merges. Priority is `priority:high`, `priority:medium`, or `priority:low`. Other labels: `epic` (split before dispatch), `blocked` (the body says on what), `andy-only` (no agent action), `spike`, `later`.
+- Only pick up an issue labeled `stage:ready` unless Andy hands you one directly. Move it to `stage:in-progress` when you start and `stage:review` when the PR is ready.
+- The PR body says `Closes #N`, so the issue closes when the PR merges. Use `Refs #N` for partial work.
+- Specs, briefs, and decisions live in the repo (`docs/`), not in an issue comment or an external doc.

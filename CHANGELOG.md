@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### GitHub Issues tracking
+
+- Tickets live in GitHub Issues. Notion is retired. `AGENTS.md` records the stage and priority labels, and that a pull request uses `Closes #N` or `Refs #N`.
+- `docs/briefs/photo-sketch-takeoff.md` is the photo-sketch takeoff brief for issue #25. Customer sketch photos stay off cloud AI and xAI. The MVP is photo attach plus side-by-side manual entry. Measurements are areas, lengths, and counts only.
+
 ### Public token 404 parity and the WITH CHECK audit
 
 - `GET` and `POST /public/proposals/:token`, and `POST /public/proposals/:token/sign`, return one 404 problem+json for an unknown token, a voided proposal, an expired proposal, a superseded estimate, and a token that no longer matches the proposal hash. `type` is `about:blank`, `title` is `Not Found`, `detail` is `This link isn't available.`, and `instance` is `/public/proposals/{token}`. The body and the headers do not say which case it was. ADR 0024 supersedes the 410 in ADR 0021. The handler hashes the token and looks it up before it decides. A value longer than 200 characters is hashed from a prefix. The server log records `unknown`, `void`, `expired`, `superseded`, or `used` and does not include the token or its hash. A replaced link deletes the old row, so that token is `unknown`.
