@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### GitHub Issues tracking
+
+- Tickets live in GitHub Issues. Notion is retired. `AGENTS.md` records the stage and priority labels, and that a pull request uses `Closes #N` or `Refs #N`.
+- `docs/briefs/photo-sketch-takeoff.md` is the photo-sketch takeoff brief for issue #25. Customer sketch photos stay off cloud AI and xAI. The MVP is photo attach plus side-by-side manual entry. Measurements are areas, lengths, and counts only.
+
 ### Phone layout, field quantities, and the office fixes from the UI pass
 
 - Signed-in pages keep one nav. Below 48rem it stays behind a Menu button with `aria-expanded`. Escape closes the dialog and returns focus to the button. The wide layout still shows the links in the sidebar.
