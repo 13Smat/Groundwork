@@ -23,7 +23,7 @@ const logger = createLogger("api");
 const { buildApp } = await import("./app.js");
 const { createDb, createPool } = await import("./db/client.js");
 const { ensureImageryIngestQueue, imageryIngestDispatch } = await import("./imagery/queue.js");
-const { enqueueProposalRender, registerProposalRenderWorker } =
+const { enqueueProposalRender, readProposalRenderJob, registerProposalRenderWorker } =
   await import("./proposals/queue.js");
 const { closeProposalBrowser } = await import("./proposals/pdf.js");
 const { checkTitiler } = await import("./imagery/proxy.js");
@@ -93,7 +93,10 @@ const app = await buildApp({
   logger,
   database: { app: pool, auth: authPool },
   imagery: { db: tenantDb, ingestDispatch: imageryIngestDispatch(boss) },
-  proposals: { dispatch: (message) => enqueueProposalRender(boss, message) },
+  proposals: {
+    dispatch: (message) => enqueueProposalRender(boss, message),
+    readRenderJob: (jobId) => readProposalRenderJob(boss, jobId),
+  },
 });
 const port = readPort(process.env.PORT);
 const host = readHost(process.env.HOST);

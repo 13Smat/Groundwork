@@ -30,6 +30,7 @@ export function TakeoffStart({
   error,
   takeoffs,
   onCreate,
+  onField,
   onOpen,
 }: {
   captures: ImageryCapture[] | null;
@@ -38,6 +39,7 @@ export function TakeoffStart({
   error: string;
   takeoffs: readonly ListedTakeoff[] | null;
   onCreate: () => void;
+  onField?: () => void;
   onOpen: (takeoffId: string) => void;
 }) {
   const blocked = captures !== null && captures.length === 0;
@@ -67,6 +69,11 @@ export function TakeoffStart({
       >
         {creating ? "Creating takeoff" : "New takeoff"}
       </Button>
+      {onField ? (
+        <Button type="button" variant="secondary" disabled={creating} onClick={onField}>
+          Enter quantities
+        </Button>
+      ) : null}
       {takeoffs && takeoffs.length > 0 ? (
         <ul className="flex flex-col gap-2" aria-label="Takeoffs for this job">
           {takeoffs.map((takeoff) => (
@@ -123,6 +130,27 @@ export function TakeoffsPanel({ jobId }: { jobId: string }) {
     (Boolean(locationId) && location.isLoading) ||
     (Boolean(location.data?.point) && captures.isLoading);
 
+  async function onField() {
+    setError("");
+    setCreating(true);
+    try {
+      const created = await api<TakeoffRecord>(`/jobs/${jobId}/takeoffs`, {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "field",
+          ...(job.data?.location_id ? { location_id: job.data.location_id } : {}),
+        }),
+      });
+      await navigate({
+        to: "/jobs/$jobId/takeoffs/$takeoffId",
+        params: { jobId, takeoffId: created.id },
+      });
+    } catch (err) {
+      setError(message(err, "Could not open quantity entry."));
+      setCreating(false);
+    }
+  }
+
   async function onCreate() {
     const capture = allowed?.[0];
     const siteId = job.data?.location_id;
@@ -175,6 +203,9 @@ export function TakeoffsPanel({ jobId }: { jobId: string }) {
       takeoffs={takeoffs.isSuccess ? takeoffs.data.takeoffs : null}
       onCreate={() => {
         void onCreate();
+      }}
+      onField={() => {
+        void onField();
       }}
       onOpen={(takeoffId) => {
         void navigate({

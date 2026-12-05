@@ -123,7 +123,7 @@ export function CatalogScreen({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6 overflow-x-clip">
       <p className="max-w-prose text-base leading-relaxed">
         Materials, labor, equipment, subs, and fees for this workspace. Sell price stays visible.
         Unit cost is shown to people who can manage the catalog.
@@ -135,6 +135,7 @@ export function CatalogScreen({
       ) : null}
       {notice ? <p role="status">{notice}</p> : null}
       <Tabs
+        className="w-full min-w-0 overflow-x-clip"
         value={kind}
         onValueChange={(value) => {
           if (isCatalogKind(value)) {
@@ -174,7 +175,7 @@ export function CatalogScreen({
             {item === kind ? (
               <>
                 {canManage ? (
-                  <form key={kind} onSubmit={addItem} className="grid gap-4 md:grid-cols-2">
+                  <form key={kind} onSubmit={addItem} className="grid min-w-0 gap-4 md:grid-cols-2">
                     <TextField id="new-name" name="name" label="New item name" required />
                     <TextField
                       id="new-unit"

@@ -336,32 +336,86 @@ export async function readProposalPdf(
   return { filename: `proposal-${loaded.view.number}.pdf`, bytes };
 }
 
-export async function waitForRenderedPdf(
-  db: Kysely<Database>,
-  workspaceId: string,
-  proposalId: string,
-  timeoutMs = 45_000,
-): Promise<string> {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    const row = await withWorkspaceContext(db, workspaceId, (trx) =>
-      trx
-        .selectFrom("proposal")
-        .select(["status", "pdf_file_id"])
-        .where("id", "=", proposalId)
-        .executeTakeFirst(),
-    );
+export function renderFailureText(output: unknown): string {
+  const raw =
+    typeof output === "string"
+      ? output
+      : output &&
+          typeof output === "object" &&
+          "message" in output &&
+          typeof output.message === "string"
+        ? output.message
+        : "";
+  const line = raw.split("\n")[0]?.trim().slice(0, 240) ?? "";
+  return line === "" ? "The proposal PDF failed." : `The proposal PDF failed: ${line}`;
+}
+
+export type RenderJobSnapshot = { state: string; output: unknown };
+
+const FAILED_JOB = new Set(["failed", "cancelled"]);
+
+export async function pollRenderedPdf(input: {
+  readProposal: () => Promise<{ status: string; pdf_file_id: string | null } | undefined>;
+  readJob: (() => Promise<RenderJobSnapshot | null>) | undefined;
+  sleep: (ms: number) => Promise<void>;
+  log: (output: unknown, detail: string) => void;
+  timeoutMs: number;
+  now?: () => number;
+}): Promise<string> {
+  const now = input.now ?? Date.now;
+  const started = now();
+  while (now() - started < input.timeoutMs) {
+    if (input.readJob) {
+      const job = await input.readJob();
+      if (job && FAILED_JOB.has(job.state)) {
+        const detail = renderFailureText(job.output);
+        input.log(job.output, detail);
+        throw new ProblemError({
+          status: 500,
+          title: "Internal Server Error",
+          detail,
+        });
+      }
+    }
+    const row = await input.readProposal();
     if (row?.status === "rendered" && row.pdf_file_id) {
       return row.pdf_file_id;
     }
     if (row && row.status !== "draft" && row.status !== "rendered") {
       throw conflict("That proposal cannot be rendered.");
     }
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await input.sleep(200);
   }
   throw new ProblemError({
     status: 500,
     title: "Internal Server Error",
     detail: "The proposal PDF did not finish rendering.",
+  });
+}
+
+export async function waitForRenderedPdf(
+  db: Kysely<Database>,
+  workspaceId: string,
+  proposalId: string,
+  options: {
+    jobId: string;
+    readJob?: ((jobId: string) => Promise<RenderJobSnapshot | null>) | undefined;
+    log: (output: unknown, detail: string) => void;
+    timeoutMs?: number;
+  },
+): Promise<string> {
+  return pollRenderedPdf({
+    timeoutMs: options.timeoutMs ?? 45_000,
+    log: options.log,
+    readJob: options.readJob ? () => options.readJob!(options.jobId) : undefined,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    readProposal: () =>
+      withWorkspaceContext(db, workspaceId, (trx) =>
+        trx
+          .selectFrom("proposal")
+          .select(["status", "pdf_file_id"])
+          .where("id", "=", proposalId)
+          .executeTakeFirst(),
+      ),
   });
 }

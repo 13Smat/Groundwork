@@ -66,6 +66,7 @@ export function CatalogGrid({
             id={`sku-${item.id}`}
             label={`SKU for ${item.name}`}
             value={item.sku ?? ""}
+            fit
             onCommit={(text) => {
               const sku = text.trim() === "" ? null : text.trim();
               if (sku === item.sku) {
@@ -89,6 +90,7 @@ export function CatalogGrid({
             id={`name-${item.id}`}
             label={`Name for ${item.name}`}
             value={item.name}
+            fit
             onCommit={(text) => {
               const name = text.trim();
               if (name === "") {
@@ -256,38 +258,40 @@ export function CatalogGrid({
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table data-grid="catalog" className="w-full border-collapse text-left text-base">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column.header} scope="col" className={head}>
-                {column.header}
-              </th>
-            ))}
-            <th scope="col" className={head}>
-              Details
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, row) => (
-            <tr key={item.id}>
-              {columns.map((column, col) => (
-                <td key={column.header} className={wrap}>
-                  {column.cell(item, row, col)}
-                </td>
+    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)]">
+      <div className="relative min-w-0 overflow-x-auto" data-catalog-scroll>
+        <table data-grid="catalog" className="w-max min-w-full border-collapse text-left text-base">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column.header} scope="col" className={head}>
+                  {column.header}
+                </th>
               ))}
-              <td className={wrap}>
-                <Button variant="secondary" onClick={() => onOpen(item)}>
-                  Details for {item.name}
-                </Button>
-              </td>
+              <th scope="col" className={head}>
+                Details
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((item, row) => (
+              <tr key={item.id}>
+                {columns.map((column, col) => (
+                  <td key={column.header} className={wrap}>
+                    {column.cell(item, row, col)}
+                  </td>
+                ))}
+                <td className={wrap}>
+                  <Button variant="secondary" onClick={() => onOpen(item)}>
+                    Details for {item.name}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

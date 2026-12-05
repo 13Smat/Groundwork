@@ -1,16 +1,21 @@
 import { Button, SelectField, TextField } from "@groundwork/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { api } from "../session";
 import { stageLabel } from "./format";
 import { message } from "./messages";
+import { ClientRecordForm, type ClientEdit } from "./record-forms";
 import type { Client, Contact, Job, Location } from "./types";
 import { useWorkspace } from "./workspace";
 
 export function ClientDetailPage({ clientId }: { clientId: string }) {
   const { workspaceId } = useWorkspace();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [recordError, setRecordError] = useState("");
+  const [busy, setBusy] = useState(false);
   const client = useQuery({
     queryKey: ["client", clientId],
     queryFn: () => api<Client>(`/clients/${clientId}`),
@@ -49,6 +54,36 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
   );
   const clientJobs = (jobs.data?.jobs ?? []).filter((job) => job.client_id === clientId);
 
+  async function onSave(body: ClientEdit) {
+    setBusy(true);
+    setRecordError("");
+    try {
+      const saved = await api<Client>(`/clients/${clientId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      queryClient.setQueryData(["client", clientId], saved);
+      await queryClient.invalidateQueries({ queryKey: ["clients"] });
+    } catch (error) {
+      setRecordError(message(error, "Could not save the client."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete() {
+    setBusy(true);
+    setRecordError("");
+    try {
+      await api(`/clients/${clientId}`, { method: "DELETE" });
+      await queryClient.invalidateQueries({ queryKey: ["clients"] });
+      await navigate({ to: "/clients" });
+    } catch (error) {
+      setRecordError(message(error, "Could not delete the client."));
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <header>
@@ -59,6 +94,17 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
           {row.phone ? ` · ${row.phone}` : ""}
         </p>
       </header>
+      <ClientRecordForm
+        client={row}
+        busy={busy}
+        error={recordError}
+        onSave={(body) => {
+          void onSave(body);
+        }}
+        onDelete={() => {
+          void onDelete();
+        }}
+      />
       <section className="flex flex-col gap-3">
         <h3 className="text-xl font-semibold">Contacts</h3>
         <ContactForm clientId={clientId} />

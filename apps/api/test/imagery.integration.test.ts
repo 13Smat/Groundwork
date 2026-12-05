@@ -19,14 +19,7 @@ import {
 import { createDb, createPool } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
 import type { Database } from "../src/db/types.js";
-import {
-  WARNING_AGE,
-  WARNING_AGE_STRONG,
-  WARNING_HELENE,
-  WARNING_NAIP,
-  ageDays,
-  buildTileUpstreamUrl,
-} from "../src/imagery/policy.js";
+import { buildTileUpstreamUrl } from "../src/imagery/policy.js";
 import { ensureBucket, putObject } from "../src/storage/s3.js";
 import { readPngPixel } from "./png.js";
 
@@ -132,7 +125,7 @@ afterAll(async () => {
 });
 
 describe("imagery captures and tiles", () => {
-  it("lists Helene, then the newest NC ortho, then NAIP for a Burke County bbox", async () => {
+  it("lists only ready captures that have a COG for a Burke County bbox", async () => {
     const response = await app.inject({
       method: "GET",
       url: `/imagery/captures?bbox=${BURKE}`,
@@ -140,39 +133,18 @@ describe("imagery captures and tiles", () => {
     });
     expect(response.statusCode).toBe(200);
     const body = response.json() as CaptureBody;
-    expect(body.captures.map((capture) => capture.name)).toEqual([
-      "nc_helene_2025",
-      "nc_ortho",
-      "nc_ortho",
-      "naip",
-      "fixture_rgbir",
-    ]);
-    expect(body.captures.map((capture) => capture.provider)).toEqual([
-      "nc_helene_2025",
-      "nc_ortho",
-      "nc_ortho",
-      "naip",
-      "other",
-    ]);
-    expect(body.captures[1]?.captureDate).toBe("2024-03-15");
-    expect(body.captures[2]?.captureDate).toBe("2022-03-15");
+    expect(body.captures.map((capture) => capture.name)).toEqual(["fixture_rgbir"]);
     const names = body.captures.map((capture) => capture.name);
+    expect(names).not.toContain("nc_helene_2025");
+    expect(names).not.toContain("nc_ortho");
+    expect(names).not.toContain("naip");
     expect(names).not.toContain("google_satellite");
     expect(names).not.toContain("mapbox_satellite");
     expect(names).not.toContain("nc_ortho_latest_viewing");
-
-    const helene = body.captures[0];
-    expect(helene?.ageDays).toBe(ageDays("2025-04-15", AS_OF));
-    expect(helene?.warnings).toContain(WARNING_AGE);
-    expect(helene?.warnings).toContain(WARNING_HELENE);
-    expect(helene?.warnings).not.toContain(WARNING_AGE_STRONG);
-    expect(helene?.attribution).toBe("NC Collaboratory at UNC Chapel Hill");
-    expect(helene?.gsdCm).toBe(15.24);
-    expect(body.captures[2]?.warnings).toContain(WARNING_AGE_STRONG);
-    expect(body.captures[3]?.warnings).not.toContain(WARNING_NAIP);
+    expect(body.captures[0]?.attribution).toBe("Synthetic fixture");
   });
 
-  it("lists only NAIP outside North Carolina and warns about resolution", async () => {
+  it("omits a ready NAIP row that has no COG", async () => {
     const response = await app.inject({
       method: "GET",
       url: `/imagery/captures?bbox=${ATLANTA}`,
@@ -180,9 +152,7 @@ describe("imagery captures and tiles", () => {
     });
     expect(response.statusCode).toBe(200);
     const body = response.json() as CaptureBody;
-    expect(body.captures.map((capture) => capture.name)).toEqual(["naip"]);
-    expect(body.captures[0]?.warnings).toContain(WARNING_NAIP);
-    expect(body.captures[0]?.gsdCm).toBe(60);
+    expect(body.captures).toEqual([]);
   });
 
   it("requires a session, a workspace membership, and exactly one of bbox or locationId", async () => {

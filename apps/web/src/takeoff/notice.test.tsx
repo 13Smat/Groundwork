@@ -78,11 +78,15 @@ describe("takeoff start", () => {
         error=""
         takeoffs={[]}
         onCreate={() => undefined}
+        onField={() => undefined}
         onOpen={() => undefined}
       />,
     );
     expect(screen.getByRole("alert").textContent).toBe(NO_CAPTURE_MESSAGE);
     expect(screen.getByRole("button", { name: "New takeoff" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Enter quantities" }).hasAttribute("disabled")).toBe(
+      false,
+    );
   });
 
   it("offers the newest allowed capture", () => {

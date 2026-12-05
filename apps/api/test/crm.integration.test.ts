@@ -93,12 +93,16 @@ async function createWorkspace(cookie: string, name: string): Promise<{ id: stri
   return response.json();
 }
 
-function headers(cookie: string, workspaceId: string): Record<string, string> {
+function headers(
+  cookie: string,
+  workspaceId: string,
+  options?: { json?: boolean },
+): Record<string, string> {
   return {
     ...BROWSER,
     cookie,
     "x-workspace-id": workspaceId,
-    "content-type": "application/json",
+    ...(options?.json === false ? {} : { "content-type": "application/json" }),
   };
 }
 
@@ -203,9 +207,52 @@ describe("crm and jobs", () => {
       headers: headers(owner.cookie, workspace.id),
     });
     expect(captures.statusCode, captures.body).toBe(200);
-    expect(captures.json().captures.map((item: { name: string }) => item.name)).toContain(
-      "nc_helene_2025",
-    );
+    expect(captures.json().captures.map((item: { name: string }) => item.name)).toEqual([
+      "fixture_rgbir",
+    ]);
+  });
+
+  it("deletes an unused site and refuses a site a job still uses", async () => {
+    const owner = await signUp("Site Owner");
+    const workspace = await createWorkspace(owner.cookie, "Site Co");
+    const created = await requireApp().inject({
+      method: "POST",
+      url: "/jobs",
+      headers: headers(owner.cookie, workspace.id),
+      payload: {
+        address: "100 Main Street, Morganton, NC 28655",
+        client: { name: "Ada", type: "residential" },
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const job = created.json();
+    const blocked = await requireApp().inject({
+      method: "DELETE",
+      url: `/locations/${job.location_id}`,
+      headers: headers(owner.cookie, workspace.id, { json: false }),
+    });
+    expect(blocked.statusCode, blocked.body).toBe(409);
+    expect(blocked.json().detail).toBe("This site is still used by a job or a takeoff.");
+
+    const spare = await requireApp().inject({
+      method: "POST",
+      url: "/locations",
+      headers: headers(owner.cookie, workspace.id),
+      payload: { client_id: job.client_id, address: { line1: "200 Union St" } },
+    });
+    expect(spare.statusCode, spare.body).toBe(201);
+    const removed = await requireApp().inject({
+      method: "DELETE",
+      url: `/locations/${spare.json().id}`,
+      headers: headers(owner.cookie, workspace.id, { json: false }),
+    });
+    expect(removed.statusCode, removed.body).toBe(204);
+    const missing = await requireApp().inject({
+      method: "GET",
+      url: `/locations/${spare.json().id}`,
+      headers: headers(owner.cookie, workspace.id),
+    });
+    expect(missing.statusCode, missing.body).toBe(404);
   });
 
   it("warns when a new client repeats an email or phone and still creates the row", async () => {

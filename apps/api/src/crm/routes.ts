@@ -28,6 +28,7 @@ import {
   allocateJobNumber,
   archiveClient,
   deleteContact,
+  deleteLocation,
   duplicateWarnings,
   getClient,
   getContact,
@@ -46,6 +47,7 @@ import {
   listJobFiles,
   listJobs,
   listLocations,
+  locationInUse,
   listNotes,
   listParcelsInBbox,
   listTasks,
@@ -824,6 +826,29 @@ export async function registerCrmRoutes(
         return next;
       });
       return presentLocation(row);
+    },
+  );
+
+  routes.delete(
+    "/locations/:id",
+    { schema: { ...tenant, params: idParams } },
+    async (request, reply) => {
+      const tenant = await requireTenant(request, "crm", "write");
+      await withWorkspaceContext(options.db, tenant.workspaceId, async (trx) => {
+        const existing = await getLocation(trx, request.params.id, null);
+        if (!existing) {
+          throw notFound("That location was not found.");
+        }
+        if (await locationInUse(trx, existing.id)) {
+          throw new ProblemError({
+            status: 409,
+            title: "Conflict",
+            detail: "This site is still used by a job or a takeoff.",
+          });
+        }
+        await deleteLocation(trx, existing.id);
+      });
+      return reply.status(204).send();
     },
   );
 

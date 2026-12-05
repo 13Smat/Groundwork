@@ -144,6 +144,9 @@ importers:
       '@groundwork/geo':
         specifier: workspace:*
         version: link:../../packages/geo
+      '@groundwork/pricing':
+        specifier: workspace:*
+        version: link:../../packages/pricing
       '@groundwork/shared':
         specifier: workspace:*
         version: link:../../packages/shared
