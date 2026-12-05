@@ -54,7 +54,9 @@ export type ProposalContext = {
   db: Kysely<Database>;
   authPool: pg.Pool;
   auth: Auth;
-  dispatch?: ((message: ProposalRenderMessage) => Promise<void>) | undefined;
+  dispatch?: ((message: ProposalRenderMessage) => Promise<string>) | undefined;
+  readRenderJob?:
+    ((jobId: string) => Promise<{ state: string; output: unknown } | null>) | undefined;
   esign?: EsignProvider | undefined;
   files?: ProposalFiles | undefined;
   renderPdf?: ((html: string) => Promise<Buffer>) | undefined;
@@ -338,12 +340,18 @@ export async function registerProposalRoutes(app: ApiApp, ctx: ProposalContext):
           detail: "The proposal worker is not running.",
         });
       }
-      await ctx.dispatch({
+      const jobId = await ctx.dispatch({
         proposalId: request.params.id,
         workspaceId: ready.workspaceId,
         actorMemberId: ready.memberId,
       });
-      const pdfFileId = await waitForRenderedPdf(ctx.db, ready.workspaceId, request.params.id);
+      const pdfFileId = await waitForRenderedPdf(ctx.db, ready.workspaceId, request.params.id, {
+        jobId,
+        readJob: ctx.readRenderJob,
+        log: (output, detail) => {
+          request.log.error({ err: output, proposalId: request.params.id, jobId }, detail);
+        },
+      });
       return { pdf_file_id: pdfFileId };
     },
   );

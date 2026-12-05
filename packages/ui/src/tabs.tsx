@@ -28,7 +28,7 @@ export function TabTrigger({ value, children }: { value: string; children: React
  */
 export function TabPanel({ value, children }: { value: string; children: ReactNode }) {
   return (
-    <TabsPrimitive.Content value={value} forceMount>
+    <TabsPrimitive.Content value={value} forceMount className="block min-w-0 max-w-full">
       {children}
     </TabsPrimitive.Content>
   );

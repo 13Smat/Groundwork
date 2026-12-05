@@ -7,12 +7,26 @@
 - Tickets live in GitHub Issues. Notion is retired. `AGENTS.md` records the stage and priority labels, and that a pull request uses `Closes #N` or `Refs #N`.
 - `docs/briefs/photo-sketch-takeoff.md` is the photo-sketch takeoff brief for issue #25. Customer sketch photos stay off cloud AI and xAI. The MVP is photo attach plus side-by-side manual entry. Measurements are areas, lengths, and counts only.
 
+### Phone layout, field quantities, and the office fixes from the UI pass
+
+- Signed-in pages keep one nav. Below 48rem it stays behind a Menu button with `aria-expanded`. Escape closes the dialog and returns focus to the button. The wide layout still shows the links in the sidebar.
+- A field takeoff stores a typed area, length, or count with no geometry and no imagery capture. `POST /takeoffs/:id/quantities` writes the canonical metric. The office button is Enter quantities, and Create estimate uses the existing `from_takeoff_id` path. Migration `0019_field_quantity.sql`. ADR 0025.
+- The catalog item table scrolls inside its own container, and the catalog page stays within the phone viewport. Name and SKU fields grow with the text, up to 48 characters, including the field's padding.
+- Migration `0019_field_quantity.sql` finds the existing measurement geometry check by the stored function name `st_geometrytype`. Postgres prints that name in lowercase, so a case-sensitive match on `ST_GeometryType` never found the check.
+- Activating a recipe version updates the family list in the client cache before the refetch, so the row leaves draft without a reload.
+- An estimate group heading rounds `input_qty` with `roundQty`, the same function as the line quantity.
+- Client and site screens can edit the record and delete it after a confirm dialog. `DELETE /locations/:id` returns 409 when a job or takeoff still uses the site. Spec 03 lists no location delete. See `docs/specs/OPEN-QUESTIONS.md`.
+- A job overview treats `location_id` on the job as the linked site and shows the address even when the location request is still loading or has failed.
+- A failed or cancelled proposal render job is logged and returned at once. The detail is `The proposal PDF failed: ` plus the job's one-line message. A job that is still running keeps the 45 second wait.
+- `GET /imagery/captures` omits a ready capture whose `cog_key` is null. Seeded Helene, NC ortho, and NAIP rows stay in the registry and are not offered for a new takeoff until a COG is stored.
+- `pnpm exec playwright install chromium` and `pnpm imagery:fixture` are in the README run steps. A Windows terminal with no TTY can hang `pnpm dev`; `pnpm exec turbo run dev --ui=stream` is the workaround.
+
 ### Public token 404 parity and the WITH CHECK audit
 
 - `GET` and `POST /public/proposals/:token`, and `POST /public/proposals/:token/sign`, return one 404 problem+json for an unknown token, a voided proposal, an expired proposal, a superseded estimate, and a token that no longer matches the proposal hash. `type` is `about:blank`, `title` is `Not Found`, `detail` is `This link isn't available.`, and `instance` is `/public/proposals/{token}`. The body and the headers do not say which case it was. ADR 0024 supersedes the 410 in ADR 0021. The handler hashes the token and looks it up before it decides. A value longer than 200 characters is hashed from a prefix. The server log records `unknown`, `void`, `expired`, `superseded`, or `used` and does not include the token or its hash. A replaced link deletes the old row, so that token is `unknown`.
 - The public page shows one heading, `This link isn't available.`, for every failed load. It does not repeat the response detail.
 - The public token parameter no longer has `minLength` or `maxLength`. A short token takes the same 404. The OpenAPI differ does not treat that as breaking. `info.version` stays `0.0.0`.
-- `pnpm test:rls` requires every INSERT, UPDATE, and ALL policy on a table with `workspace_id NOT NULL` to have a WITH CHECK that names `app.workspace_id`. A WITH CHECK that is only `current_user = 'groundwork_auth'` is allowed on `member` and `invitation`. ADR 0007 and ADR 0023. The live policies already pass. There is no migration `0019`.
+- `pnpm test:rls` requires every INSERT, UPDATE, and ALL policy on a table with `workspace_id NOT NULL` to have a WITH CHECK that names `app.workspace_id`. A WITH CHECK that is only `current_user = 'groundwork_auth'` is allowed on `member` and `invitation`. ADR 0007 and ADR 0023. The live policies already pass. That audit added no migration. Field quantities later added migration `0019`.
 - The same audit fails a token column on `proposal` or `proposal_token` other than `public_token_hash` and `token_hash`. Both checks stay `^[0-9a-f]{64}$`.
 
 ### MVP hardening 2 — OpenAPI drift, tenant 404 sweep, and the error contract

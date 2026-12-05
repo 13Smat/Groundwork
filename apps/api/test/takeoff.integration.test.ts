@@ -1038,6 +1038,43 @@ describe("takeoff measurements", () => {
     expect(limited.statusCode, limited.body).toBe(429);
   });
 
+  it("carries a typed field quantity into an estimate without imagery", async () => {
+    const job = await createJob();
+    const itemId = await createItem("Typed driveway", "area", "ft2");
+    const created = await requireApp().inject({
+      method: "POST",
+      url: `/jobs/${job.id}/takeoffs`,
+      headers: headers(owner.cookie),
+      payload: { kind: "field", location_id: job.location_id },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    expect(created.json().kind).toBe("field");
+    expect(created.json().imagery_capture_id).toBeNull();
+
+    const saved = await requireApp().inject({
+      method: "POST",
+      url: `/takeoffs/${created.json().id}/quantities`,
+      headers: headers(owner.cookie),
+      payload: { takeoff_item_id: itemId, quantity: "1000", unit: "ft2" },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json().quantity).toBe("1000");
+    expect(saved.json().unit).toBe("ft2");
+
+    const estimate = await requireApp().inject({
+      method: "POST",
+      url: `/jobs/${job.id}/estimates`,
+      headers: headers(owner.cookie),
+      payload: { from_takeoff_id: created.json().id },
+    });
+    expect(estimate.statusCode, estimate.body).toBe(201);
+    const line = estimate
+      .json()
+      .lines.find((row: { description: string }) => row.description.includes("Typed driveway"));
+    expect(line.input_unit).toBe("ft2");
+    expect(Math.abs(Number(line.input_qty) - 1000)).toBeLessThan(1);
+  });
+
   it("rejects an illegal status update in the database", async () => {
     const job = await createJob();
     const takeoff = await createTakeoff(job.id, job.location_id);

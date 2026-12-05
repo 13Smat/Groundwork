@@ -11,6 +11,7 @@ import { useWorkspace } from "../crm/workspace";
 import { api } from "../session";
 import { AssistPanel } from "./assist-panel";
 import { downloadTakeoff } from "./download";
+import { FieldQuantityPage } from "./field-entry";
 import { cutHole, holeTarget, mergeAreas, splitMeasurement } from "./edit-geometry";
 import type { DrawApi, SketchEvent } from "./editor-map";
 import { TakeoffMap } from "./editor-map";
@@ -76,7 +77,7 @@ export default function TakeoffEditorPage({
   const measurements = useQuery({
     queryKey: ["measurements", takeoffId],
     queryFn: () => api<MeasurementCollection>(`/takeoffs/${takeoffId}/measurements`),
-    enabled: Boolean(workspaceId),
+    enabled: Boolean(workspaceId) && takeoff.data?.kind !== "field",
   });
   const summary = useQuery({
     queryKey: ["takeoff-summary", takeoffId],
@@ -587,11 +588,20 @@ export default function TakeoffEditorPage({
       </p>
     );
   }
-  if (items.isError) {
+  if (items.isError && takeoff.data.kind !== "field") {
     return (
       <p role="alert" className="text-base text-accent">
         {message(items.error, "Could not load takeoff items.")}
       </p>
+    );
+  }
+  if (takeoff.data.kind === "field") {
+    return (
+      <FieldQuantityPage
+        jobId={jobId}
+        takeoffId={takeoffId}
+        readOnly={takeoff.data.status === "final"}
+      />
     );
   }
   if (measurements.isError) {

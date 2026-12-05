@@ -26,12 +26,24 @@ export async function ensureProposalRenderQueue(boss: PgBoss): Promise<void> {
 export async function enqueueProposalRender(
   boss: PgBoss,
   message: ProposalRenderMessage,
-): Promise<void> {
+): Promise<string> {
   await ensureProposalRenderQueue(boss);
   const id = await boss.send(PROPOSAL_RENDER_QUEUE, message, { retryLimit: 0 });
   if (!id) {
     throw new Error("The proposal queue did not accept the job.");
   }
+  return id;
+}
+
+export async function readProposalRenderJob(
+  boss: PgBoss,
+  jobId: string,
+): Promise<{ state: string; output: unknown } | null> {
+  const job = await boss.getJobById(PROPOSAL_RENDER_QUEUE, jobId);
+  if (!job) {
+    return null;
+  }
+  return { state: job.state, output: job.output };
 }
 
 export async function registerProposalRenderWorker(

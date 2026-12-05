@@ -14,7 +14,7 @@ export const CAPTURE_CONFIRM_DETAIL =
 /** Intersection thinner than this is a shared edge, not an overlap. ADR 0013. */
 const OVERLAP_M2 = 0.01;
 
-export type TakeoffKind = "aerial" | "planset";
+export type TakeoffKind = "aerial" | "planset" | "field";
 export type TakeoffStatus = "draft" | "in_review" | "final";
 
 export type TakeoffRecord = {
@@ -379,6 +379,113 @@ export async function insertTakeoff(
   return getTakeoff(trx, id);
 }
 
+export type FieldQuantityRow = {
+  id: string;
+  takeoff_item_id: string;
+  name: string;
+  default_unit: string;
+  kind: "area" | "length" | "count";
+  value_m2: string | null;
+  value_m: string | null;
+  count: number | null;
+};
+
+export async function listFieldQuantities(
+  trx: Trx,
+  takeoffId: string,
+): Promise<FieldQuantityRow[]> {
+  const result = await sql<FieldQuantityRow>`
+    select
+      m.id::text as id,
+      m.takeoff_item_id::text as takeoff_item_id,
+      ti.name,
+      ti.default_unit,
+      m.kind,
+      m.value_m2::text as value_m2,
+      m.value_m::text as value_m,
+      m.count
+    from measurement m
+    join takeoff_item ti on ti.id = m.takeoff_item_id
+    where m.takeoff_id = ${takeoffId}::uuid
+      and m.geom is null
+    order by ti.name, m.id
+  `.execute(trx);
+  return result.rows;
+}
+
+export async function readTakeoffItem(
+  trx: Trx,
+  id: string,
+): Promise<
+  | {
+      id: string;
+      name: string;
+      measure_kind: "area" | "length" | "count";
+      default_unit: string;
+      archived_at: Date | null;
+    }
+  | undefined
+> {
+  const result = await sql<{
+    id: string;
+    name: string;
+    measure_kind: "area" | "length" | "count";
+    default_unit: string;
+    archived_at: Date | null;
+  }>`
+    select id::text as id, name, measure_kind, default_unit, archived_at
+    from takeoff_item
+    where id = ${id}::uuid
+  `.execute(trx);
+  return result.rows[0];
+}
+
+export async function saveFieldQuantity(
+  trx: Trx,
+  input: {
+    workspaceId: string;
+    memberId: string;
+    takeoffId: string;
+    takeoffItemId: string;
+    kind: "area" | "length" | "count";
+    valueM2: string | null;
+    valueM: string | null;
+    count: number | null;
+  },
+): Promise<string> {
+  const id = createId();
+  try {
+    await sql`
+      delete from measurement
+      where takeoff_id = ${input.takeoffId}::uuid
+        and takeoff_item_id = ${input.takeoffItemId}::uuid
+        and geom is null
+    `.execute(trx);
+    await sql`
+      insert into measurement (
+        id, workspace_id, takeoff_id, takeoff_item_id, kind, geom,
+        value_m2, value_m, count, source, deductions, created_by
+      ) values (
+        ${id}::uuid,
+        ${input.workspaceId}::uuid,
+        ${input.takeoffId}::uuid,
+        ${input.takeoffItemId}::uuid,
+        ${input.kind},
+        null,
+        ${input.valueM2}::numeric,
+        ${input.valueM}::numeric,
+        ${input.count}::int,
+        'manual',
+        '[]'::jsonb,
+        ${input.memberId}
+      )
+    `.execute(trx);
+  } catch (error) {
+    rethrowTakeoff(error);
+  }
+  return id;
+}
+
 export async function advanceTakeoff(
   trx: Trx,
   input: { workspaceId: string; memberId: string; takeoff: TakeoffRecord; status: TakeoffStatus },
@@ -556,6 +663,7 @@ export async function listFeatures(trx: Trx, takeoffId: string): Promise<StoredF
       ST_AsGeoJSON(geom) as geojson
     from measurement
     where takeoff_id = ${takeoffId}::uuid
+      and geom is not null
     order by created_at, id
   `.execute(trx);
   return result.rows.map(presentFeature);

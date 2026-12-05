@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CatalogGrid } from "./catalog-grid";
+import { fieldWidth } from "./editable-cell";
 import { ImportPanel } from "./import-panel";
 import { RecipeBuilder } from "./recipe-builder";
 import { TakeoffScreen } from "./takeoff-screen";
@@ -76,6 +77,28 @@ describe("catalog grid", () => {
     await user.type(cost, "12.50");
     await user.tab();
     expect(onPatch).toHaveBeenCalledWith("stone", { unit_cost_cents: 1250 });
+  });
+
+  it("scrolls the table in its own container and sizes name and SKU fields to the text", () => {
+    const longName = "Crushed aggregate base course";
+    render(
+      <CatalogGrid
+        caption="Materials"
+        items={[{ ...stone, name: longName, sku: "GW-AGG-BASE" }]}
+        canManage
+        onPatch={vi.fn()}
+        onOpen={vi.fn()}
+        onError={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    const scroll = document.querySelector("[data-catalog-scroll]");
+    expect(scroll?.className).toContain("overflow-x-auto");
+    expect(scroll?.className).toContain("min-w-0");
+    const name = screen.getByLabelText(`Name for ${longName}`);
+    expect(name.getAttribute("style")).toContain(fieldWidth(longName));
+    const sku = screen.getByLabelText(`SKU for ${longName}`);
+    expect(sku.getAttribute("style")).toContain(fieldWidth("GW-AGG-BASE"));
   });
 
   it("hides unit cost when the person cannot manage the catalog", () => {

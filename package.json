@@ -32,6 +32,7 @@
     "build": "turbo run build",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:tiles && pnpm test:imagery-ingest && pnpm build && pnpm openapi:check",
     "db:migrate": "pnpm --filter @groundwork/api db:migrate",
+    "imagery:fixture": "pnpm --filter @groundwork/api exec tsx src/imagery/load-fixture.ts",
     "db:seed": "pnpm build:api-deps && pnpm --filter @groundwork/api db:seed",
     "db:migrate:down": "pnpm --filter @groundwork/api db:migrate:down",
     "worker": "pnpm --filter @groundwork/api worker",

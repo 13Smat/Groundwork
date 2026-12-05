@@ -1,14 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { api } from "../session";
 import { message } from "./messages";
+import { LocationRecordForm, type LocationEdit } from "./record-forms";
 import { SiteMap } from "./site-map";
 import type { Job, Location } from "./types";
 import { useWorkspace } from "./workspace";
 
 export function LocationPage({ locationId }: { locationId: string }) {
   const { workspaceId } = useWorkspace();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [recordError, setRecordError] = useState("");
+  const [busy, setBusy] = useState(false);
   const location = useQuery({
     queryKey: ["location", locationId],
     queryFn: () => api<Location>(`/locations/${locationId}`),
@@ -37,6 +43,40 @@ export function LocationPage({ locationId }: { locationId: string }) {
     .join(", ");
   const related = (jobs.data?.jobs ?? []).filter((job) => job.location_id === locationId);
 
+  async function onSave(body: LocationEdit) {
+    setBusy(true);
+    setRecordError("");
+    try {
+      const saved = await api<Location>(`/locations/${locationId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      queryClient.setQueryData(["location", locationId], saved);
+      await queryClient.invalidateQueries({ queryKey: ["locations"] });
+    } catch (error) {
+      setRecordError(message(error, "Could not save the site."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete() {
+    setBusy(true);
+    setRecordError("");
+    try {
+      await api(`/locations/${locationId}`, { method: "DELETE" });
+      await queryClient.invalidateQueries({ queryKey: ["locations"] });
+      if (row.client_id) {
+        await navigate({ to: "/clients/$clientId", params: { clientId: row.client_id } });
+      } else {
+        await navigate({ to: "/clients" });
+      }
+    } catch (error) {
+      setRecordError(message(error, "Could not delete the site."));
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-semibold">{row.address.line1 ?? "Site"}</h2>
@@ -53,6 +93,17 @@ export function LocationPage({ locationId }: { locationId: string }) {
       </p>
       <p>{row.site_geom ? "Parcel outline is shown for context." : "No parcel is linked."}</p>
       {row.notes ? <p>{row.notes}</p> : null}
+      <LocationRecordForm
+        location={row}
+        busy={busy}
+        error={recordError}
+        onSave={(body) => {
+          void onSave(body);
+        }}
+        onDelete={() => {
+          void onDelete();
+        }}
+      />
       <SiteMap
         workspaceId={workspaceId}
         point={row.point}

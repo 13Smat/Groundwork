@@ -87,6 +87,7 @@ export const TENANT_FIXTURES: Record<string, Fixture> = {
     query: { bbox: "-81.95,35.52,-81.40,35.99" },
   }),
   "patch /locations/{id}": foreign(id("location"), { body: { notes: "no" } }),
+  "delete /locations/{id}": foreign(id("location")),
   "post /locations/resolve": scoped("Resolves an address in the caller's workspace."),
   "get /jobs": scoped("Lists the caller's jobs."),
   "post /jobs": scoped("Creates a job in the caller's workspace."),
@@ -128,6 +129,10 @@ export const TENANT_FIXTURES: Record<string, Fixture> = {
     y: "0",
   }),
   "get /takeoffs/{id}/summary": foreign(id("takeoff")),
+  "get /takeoffs/{id}/quantities": foreign(id("takeoff")),
+  "post /takeoffs/{id}/quantities": foreign(id("takeoff"), {
+    body: { takeoff_item_id: "{{takeoffItem}}", quantity: "1", unit: "ft2" },
+  }),
 
   "post /jobs/{id}/estimates": foreign(id("job"), { body: {} }),
   "get /jobs/{id}/estimates": foreign(id("job")),

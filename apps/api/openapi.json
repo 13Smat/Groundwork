@@ -9266,7 +9266,8 @@
                           "kind": {
                             "enum": [
                               "aerial",
-                              "planset"
+                              "planset",
+                              "field"
                             ],
                             "type": "string"
                           },
@@ -9369,7 +9370,8 @@
                   "kind": {
                     "enum": [
                       "aerial",
-                      "planset"
+                      "planset",
+                      "field"
                     ],
                     "type": "string"
                   },
@@ -9411,7 +9413,8 @@
                     "kind": {
                       "enum": [
                         "aerial",
-                        "planset"
+                        "planset",
+                        "field"
                       ],
                       "type": "string"
                     },
@@ -10606,6 +10609,28 @@
       }
     },
     "/locations/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      },
       "get": {
         "parameters": [
           {
@@ -14469,7 +14494,8 @@
                     "kind": {
                       "enum": [
                         "aerial",
-                        "planset"
+                        "planset",
+                        "field"
                       ],
                       "type": "string"
                     },
@@ -14602,7 +14628,8 @@
                     "kind": {
                       "enum": [
                         "aerial",
-                        "planset"
+                        "planset",
+                        "field"
                       ],
                       "type": "string"
                     },
@@ -15790,6 +15817,178 @@
                     "features",
                     "corrections",
                     "overlaps"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/takeoffs/{id}/quantities": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "quantities": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "area",
+                              "length",
+                              "count"
+                            ],
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "string"
+                          },
+                          "takeoff_item_id": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "takeoff_item_id",
+                          "name",
+                          "kind",
+                          "quantity",
+                          "unit"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "quantities"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "quantity": {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "takeoff_item_id": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                    "type": "string"
+                  },
+                  "unit": {
+                    "maxLength": 20,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "takeoff_item_id",
+                  "quantity",
+                  "unit"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "area",
+                        "length",
+                        "count"
+                      ],
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "string"
+                    },
+                    "takeoff_item_id": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "takeoff_item_id",
+                    "name",
+                    "kind",
+                    "quantity",
+                    "unit"
                   ],
                   "type": "object"
                 }

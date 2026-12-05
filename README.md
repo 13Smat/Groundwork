@@ -18,12 +18,16 @@ Node 24 (see `.nvmrc`) and the pnpm version in `package.json` `packageManager`.
 
 ```bash
 pnpm install
+pnpm exec playwright install chromium
 docker compose up -d
 pnpm db:migrate
+pnpm imagery:fixture
 pnpm dev
 ```
 
-`pnpm check` lints, typechecks, tests, and builds. `docker compose up -d` starts local PostGIS, MinIO, Mailpit, and a TiTiler placeholder. `pnpm db:migrate` applies SQL migrations. `pnpm dev` starts the office app and the API against that Postgres and MinIO. Outside production, empty database and S3 variables use the local compose defaults. Set `NODE_ENV=production` only with real values in an untracked `.env`.
+`pnpm exec playwright install chromium` puts Chromium where proposal PDFs render. `pnpm imagery:fixture` uploads `db/seed/fixtures/rgbir-cog.tif` into local MinIO at the key in `db/seed/fixtures/rgbir-cog.json`. The takeoff map uses that object. `pnpm check` lints, typechecks, tests, and builds. `docker compose up -d` starts local PostGIS, MinIO, Mailpit, and a TiTiler placeholder. `pnpm db:migrate` applies SQL migrations. `pnpm dev` starts the office app and the API against that Postgres and MinIO. Outside production, empty database and S3 variables use the local compose defaults. Set `NODE_ENV=production` only with real values in an untracked `.env`.
+
+On Windows, `pnpm dev` can sit with no log when the terminal has no TTY, including a hidden window. Run `pnpm exec turbo run dev --ui=stream` in a normal terminal instead. The default `pnpm dev` script is unchanged.
 
 `pnpm worker` starts the pg-boss process. `pnpm test:rls` runs the tenant-isolation tests and needs the database.
 

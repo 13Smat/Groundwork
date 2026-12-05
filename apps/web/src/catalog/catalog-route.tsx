@@ -38,7 +38,7 @@ export function CatalogRoute() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex w-full min-w-0 flex-col gap-6 overflow-x-clip">
       <CatalogSectionNav />
       {items.error ? (
         <p role="alert">{errorMessage(items.error, "Could not load the catalog.")}</p>

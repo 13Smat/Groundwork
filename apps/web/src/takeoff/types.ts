@@ -27,7 +27,7 @@ export type TakeoffRecord = {
   location_id: string | null;
   lineage_id: string;
   supersedes_id: string | null;
-  kind: "aerial" | "planset";
+  kind: "aerial" | "planset" | "field";
   imagery_capture_id: string | null;
   status: "draft" | "in_review" | "final";
   version: number;

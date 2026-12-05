@@ -2,6 +2,10 @@
 
 Known gaps between the specs. This file lists them. It does not answer them. A ticket that needs an answer flags it in the PR and waits for Andy. Do not edit `docs/specs/00` through `12` to paper over a gap. When an ADR resolves a line, the line stays here and names that ADR.
 
+## Location delete is not in spec 03
+
+Spec 03 lists `GET/PATCH /locations/:id` and does not list DELETE. The office site screen deletes a location. `DELETE /locations/:id` returns 204, or 409 when a job or a takeoff still references the row. Client delete is in the spec and archives the row. Whether a site delete should archive instead of removing the row is open.
+
 ## No spec for our own SaaS billing
 
 `docs/specs/README.md` puts "MVP hardening, onboarding, billing for our own SaaS" in the module order (2 person-weeks, estimate) and gives it no spec file. How Groundwork charges a contractor, what a `workspace.plan` value means, and how `UsageEvent` turns into an invoice are unspecified.

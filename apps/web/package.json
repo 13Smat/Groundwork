@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@groundwork/geo": "workspace:*",
+    "@groundwork/pricing": "workspace:*",
     "@groundwork/shared": "workspace:*",
     "@groundwork/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.4",

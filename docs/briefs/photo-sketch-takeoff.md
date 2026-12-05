@@ -1,6 +1,6 @@
 Ticket: #25
 
-> **Revised 2026-11-29 per Andy's decisions.** The original Notion ticket planned for xAI to read the sketch. That is cancelled: (a) customer photos must not go to xAI or any cloud AI, so the MVP is photo attach + side-by-side manual entry, and local OCR is a separate spike issue; (b) areas, lengths and counts only, with no depth/thickness or cut-outs; (c) sample sketch photos from Andy's brother are pending. The full brief is also prepared for the repo at `docs/briefs/photo-sketch-takeoff.md`.
+> **Revised 2026-11-29 per Andy's decisions.** The original Notion ticket planned for xAI to read the sketch. That is cancelled: (a) customer photos must not go to xAI or any cloud AI, so the MVP is photo attach + side-by-side manual entry, and local OCR is a separate spike issue; (b) areas, lengths and counts only, with no depth/thickness or cut-outs; (c) sample sketch photos from Andy's brother are pending.
 >
 > Original Notion title: *Groundwork: Photo-to-Takeoff 1 — Read Measurements from a Sketch Photo (flagged)*
 

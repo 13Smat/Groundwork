@@ -11,6 +11,7 @@ export function DialogContent({
   children,
   placement = "center",
   initialFocusId,
+  initialFocusSelector,
 }: {
   title: string;
   description: string;
@@ -18,6 +19,8 @@ export function DialogContent({
   placement?: "center" | "end";
   /** Move focus to this control when the dialog opens. */
   initialFocusId?: string;
+  /** Move focus to the first match inside the dialog when it opens. */
+  initialFocusSelector?: string;
 }) {
   const frame =
     placement === "end"
@@ -29,10 +32,13 @@ export function DialogContent({
       <DialogPrimitive.Content
         className={frame}
         onOpenAutoFocus={(event) => {
-          if (!initialFocusId) {
-            return;
-          }
-          const node = document.getElementById(initialFocusId);
+          const byId = initialFocusId ? document.getElementById(initialFocusId) : null;
+          const root = event.currentTarget;
+          const bySelector =
+            initialFocusSelector && root instanceof Element
+              ? root.querySelector(initialFocusSelector)
+              : null;
+          const node = byId ?? bySelector;
           if (!(node instanceof HTMLElement)) {
             return;
           }

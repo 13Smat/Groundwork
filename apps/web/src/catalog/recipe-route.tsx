@@ -19,7 +19,8 @@ import {
 } from "./client";
 import { RecipeBuilder } from "./recipe-builder";
 import { CatalogSectionNav } from "./section-nav";
-import type { PreviewBody, RecipeWrite } from "./types";
+import type { PreviewBody, RecipeSummary, RecipeWrite } from "./types";
+import { activatedFamily } from "./versions";
 
 function useWorkspaceId(): string | undefined {
   const profile = useQuery({ queryKey: ["me"], queryFn: loadMe });
@@ -221,8 +222,14 @@ function RecipeEditor({ recipeId }: { recipeId: string | null }) {
           if (!recipeId || !current) {
             return;
           }
+          await client.cancelQueries({ queryKey: ["cost-recipes", workspaceId] });
           const saved = await updateRecipe(workspaceId, recipeId, { status: "active" });
           client.setQueryData(["cost-recipe", workspaceId, saved.id], saved);
+          client.setQueryData(
+            ["cost-recipes", workspaceId, "family", current.family_id],
+            (cached: { recipes: RecipeSummary[] } | undefined) =>
+              cached ? { recipes: activatedFamily(cached.recipes, saved) } : cached,
+          );
           await client.invalidateQueries({ queryKey: ["cost-recipes", workspaceId] });
           setNotice({ id: saved.id, text: "Version activated." });
         }}
