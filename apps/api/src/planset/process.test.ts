@@ -1,10 +1,14 @@
+import { NO_TEXT_LAYER, extractScheduleTables } from "@groundwork/shared";
 import { describe, expect, it } from "vitest";
 
 import {
+  ambiguousSchedulePdf,
   calibrationSheetPdf,
   detectorFixturePdf,
   mixedScalePdf,
   passwordProtectedPdf,
+  plantSchedulePdf,
+  rasterSheetPdf,
   rotatedSheetPdf,
 } from "./pdf-fixture.js";
 import { classifyPage } from "./detect.js";
@@ -41,6 +45,41 @@ describe("plan-set PDF processing", () => {
 
   it("treats mixed operator lists as mixed", () => {
     expect(classifyPage([85, 91, 91, 91])).toBe("mixed");
+  });
+
+  it("reads a plant schedule from pdf.js text positions", async () => {
+    const pages = await readPlanPages(plantSchedulePdf());
+    const extracted = extractScheduleTables(pages[0]?.glyphs ?? []);
+    expect(extracted.outcome).toBe("extracted");
+    expect(extracted.rows.map((row) => [row.quantity, row.commonName, row.botanicalName])).toEqual([
+      [12, "White Oak", "Quercus alba"],
+      [8, "Red Maple", "Acer rubrum"],
+      [24, "Boxwood", "Buxus microphylla"],
+    ]);
+    const box = extracted.rows[0]?.bbox;
+    expect(box?.x).toBeCloseTo(72, 0);
+    expect(box?.y).toBeGreaterThan(470);
+    expect(box?.y).toBeLessThan(510);
+    expect(box?.width).toBeGreaterThan(300);
+    expect(box?.height).toBeGreaterThan(0);
+  });
+
+  it("reports no text layer on a raster page with no text operators", async () => {
+    const pages = await readPlanPages(rasterSheetPdf());
+    expect(pages[0]?.pageKind).toBe("raster");
+    expect(extractScheduleTables(pages[0]?.glyphs ?? [])).toEqual({
+      outcome: "no_text_layer",
+      message: NO_TEXT_LAYER,
+      rows: [],
+    });
+  });
+
+  it("flags an ambiguous quantity header instead of guessing a row", async () => {
+    const pages = await readPlanPages(ambiguousSchedulePdf());
+    const extracted = extractScheduleTables(pages[0]?.glyphs ?? []);
+    expect(extracted.outcome).toBe("needs_review");
+    expect(extracted.message).toMatch(/ambiguous|review/);
+    expect(extracted.rows).toEqual([]);
   });
 
   it("normalizes a rotated page with a non-square user unit", async () => {

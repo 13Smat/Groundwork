@@ -111,6 +111,20 @@ export {
   type SheetQuantity,
 } from "./planset-scale.js";
 export {
+  AMBIGUOUS_LAYOUT,
+  NO_TEXT_LAYER,
+  ROW_NEEDS_REVIEW,
+  extractScheduleTables,
+  matchScheduleNames,
+  normalizeItemName,
+  type ScheduleBBox,
+  type ScheduleExtraction,
+  type ScheduleNameMatch,
+  type ScheduleOutcome,
+  type ScheduleRow,
+  type TextGlyph,
+} from "./schedule-table.js";
+export {
   CURVE_STEPS,
   applySheetCutouts,
   flattenSheetGeom,

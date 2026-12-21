@@ -208,6 +208,7 @@ describe("cross-tenant contract", () => {
       takeoff: takeoffId,
       file: imagery.fileId,
       sheet: sheetId,
+      scheduleDraft: await insertScheduleDraft(workspaceId, takeoffId, sheetId),
       measurement: imagery.measurementId,
       estimate: estimateId,
       lineItem: lineId,
@@ -308,6 +309,28 @@ describe("cross-tenant contract", () => {
       [sheetId, workspaceId, takeoffId, fileId],
     );
     return sheetId;
+  }
+
+  async function insertScheduleDraft(
+    workspaceId: string,
+    takeoffId: string,
+    sheetId: string,
+  ): Promise<string> {
+    const extractionId = createId();
+    const draftId = createId();
+    await admin.query(
+      `insert into schedule_extraction (id, workspace_id, takeoff_id, sheet_id, outcome, message)
+       values ($1, $2, $3, $4, 'extracted', null)`,
+      [extractionId, workspaceId, takeoffId, sheetId],
+    );
+    await admin.query(
+      `insert into schedule_draft (
+         id, workspace_id, takeoff_id, sheet_id, row_index, quantity, proposed_name,
+         bbox_x, bbox_y, bbox_width, bbox_height
+       ) values ($1, $2, $3, $4, 0, 12, 'Away oak', 72, 400, 200, 12)`,
+      [draftId, workspaceId, takeoffId, sheetId],
+    );
+    return draftId;
   }
 
   async function send(

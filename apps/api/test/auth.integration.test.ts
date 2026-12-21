@@ -103,6 +103,10 @@ const TENANT_ROUTES = [
   "post /sheets/{id}/scale-check",
   "get /sheets/{id}/pdf",
   "get /sheets/{id}/thumbnail",
+  "get /takeoffs/{id}/schedules",
+  "post /takeoffs/{id}/schedules/extract",
+  "post /schedule-drafts/{id}/accept",
+  "post /schedule-drafts/{id}/dismiss",
   "post /jobs/{id}/estimates",
   "get /jobs/{id}/estimates",
   "get /estimates/{id}",
@@ -398,6 +402,10 @@ function tenantPayload(
     case "post /proposals/{id}/send":
       return { recipients: [{ name: "Nope", email: "nope@example.com" }] };
     case "post /proposals/{id}/void":
+      return {};
+    case "post /takeoffs/{id}/schedules/extract":
+      return {};
+    case "post /schedule-drafts/{id}/accept":
       return {};
     case "post /imagery/ingest":
       return { sourceId: createId(), year: 2026, countyFips: "37023" };
@@ -824,7 +832,7 @@ describe("auth and workspaces", () => {
         const tags = operation.tags ?? [];
         const key = `${method} ${path}`;
         const tenantPath =
-          /^\/(workspaces\/|members\/|catalog-items|takeoff-items|takeoffs|sheets|measurements|detections|estimates|line-items|cost-recipes|formula\/|admin\/|imagery\/|clients|contacts|locations|jobs|search|pipeline\/|proposals|proposal-templates)/.test(
+          /^\/(workspaces\/|members\/|catalog-items|takeoff-items|takeoffs|sheets|measurements|detections|estimates|line-items|cost-recipes|formula\/|admin\/|imagery\/|clients|contacts|locations|jobs|search|pipeline\/|proposals|proposal-templates|schedule-drafts)/.test(
             path,
           );
         if (tenantPath && !tags.some((tag) => tag.startsWith("tenant-"))) {

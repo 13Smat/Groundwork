@@ -598,12 +598,12 @@ export async function cloneTakeoff(
       from measurement
       where takeoff_id = ${input.takeoff.id}::uuid
     `.execute(trx);
+    const mapping = existing.rows.map((row) => ({
+      old_id: row.id,
+      new_id: createId(),
+      new_sheet_id: row.sheet_id ? (sheetMap.get(row.sheet_id) ?? row.sheet_id) : null,
+    }));
     if (existing.rows.length > 0) {
-      const mapping = existing.rows.map((row) => ({
-        old_id: row.id,
-        new_id: createId(),
-        new_sheet_id: row.sheet_id ? (sheetMap.get(row.sheet_id) ?? row.sheet_id) : null,
-      }));
       await sql`
         insert into measurement (
           id, workspace_id, takeoff_id, takeoff_item_id, kind, geom, sheet_id, sheet_geom,
@@ -619,6 +619,16 @@ export async function cloneTakeoff(
           as u(old_id uuid, new_id uuid, new_sheet_id uuid)
           on u.old_id = m.id
       `.execute(trx);
+    }
+    if (input.takeoff.kind === "planset" && sheetMap.size > 0) {
+      const measurementMap = new Map(mapping.map((row) => [row.old_id, row.new_id]));
+      await copyScheduleState(trx, {
+        fromTakeoffId: input.takeoff.id,
+        toTakeoffId: id,
+        memberId: input.memberId,
+        sheetMap,
+        measurementMap,
+      });
     }
   } catch (error) {
     rethrowTakeoff(error);
@@ -683,6 +693,77 @@ async function writeAudit(
       diff: input.diff,
     })
     .execute();
+}
+
+async function copyScheduleState(
+  trx: Trx,
+  input: {
+    fromTakeoffId: string;
+    toTakeoffId: string;
+    memberId: string;
+    sheetMap: Map<string, string>;
+    measurementMap: Map<string, string>;
+  },
+): Promise<void> {
+  const extractions = await sql<{ id: string; sheet_id: string }>`
+    select id::text as id, sheet_id::text as sheet_id
+    from schedule_extraction
+    where takeoff_id = ${input.fromTakeoffId}::uuid
+  `.execute(trx);
+  for (const row of extractions.rows) {
+    const sheetId = input.sheetMap.get(row.sheet_id);
+    if (!sheetId) {
+      continue;
+    }
+    await sql`
+      insert into schedule_extraction (
+        id, workspace_id, takeoff_id, sheet_id, outcome, message, created_by
+      )
+      select
+        ${createId()}::uuid, workspace_id, ${input.toTakeoffId}::uuid, ${sheetId}::uuid,
+        outcome, message, ${input.memberId}
+      from schedule_extraction
+      where id = ${row.id}::uuid
+    `.execute(trx);
+  }
+  const drafts = await sql<{
+    id: string;
+    sheet_id: string;
+    accepted_measurement_id: string | null;
+  }>`
+    select
+      id::text as id,
+      sheet_id::text as sheet_id,
+      accepted_measurement_id::text as accepted_measurement_id
+    from schedule_draft
+    where takeoff_id = ${input.fromTakeoffId}::uuid
+  `.execute(trx);
+  for (const row of drafts.rows) {
+    const sheetId = input.sheetMap.get(row.sheet_id);
+    if (!sheetId) {
+      continue;
+    }
+    const measurementId = row.accepted_measurement_id
+      ? (input.measurementMap.get(row.accepted_measurement_id) ?? null)
+      : null;
+    await sql`
+      insert into schedule_draft (
+        id, workspace_id, takeoff_id, sheet_id, row_index, status, ambiguous, review_reason,
+        quantity, symbol, botanical_name, common_name, size_label, proposed_name,
+        matched_takeoff_item_id, matched_catalog_item_id, match_confidence,
+        bbox_x, bbox_y, bbox_width, bbox_height, accepted_measurement_id, created_by
+      )
+      select
+        ${createId()}::uuid, workspace_id, ${input.toTakeoffId}::uuid, ${sheetId}::uuid,
+        row_index, status, ambiguous, review_reason,
+        quantity, symbol, botanical_name, common_name, size_label, proposed_name,
+        matched_takeoff_item_id, matched_catalog_item_id, match_confidence,
+        bbox_x, bbox_y, bbox_width, bbox_height,
+        ${measurementId}::uuid, ${input.memberId}
+      from schedule_draft
+      where id = ${row.id}::uuid
+    `.execute(trx);
+  }
 }
 
 type FeatureRow = {

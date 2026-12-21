@@ -154,6 +154,10 @@ export const TENANT_FIXTURES: Record<string, Fixture> = {
   }),
   "get /sheets/{id}/pdf": foreign(id("sheet")),
   "get /sheets/{id}/thumbnail": foreign(id("sheet")),
+  "get /takeoffs/{id}/schedules": foreign(id("takeoff")),
+  "post /takeoffs/{id}/schedules/extract": foreign(id("takeoff"), { body: {} }),
+  "post /schedule-drafts/{id}/accept": foreign(id("scheduleDraft"), { body: {} }),
+  "post /schedule-drafts/{id}/dismiss": foreign(id("scheduleDraft")),
 
   "post /jobs/{id}/estimates": foreign(id("job"), { body: {} }),
   "get /jobs/{id}/estimates": foreign(id("job")),

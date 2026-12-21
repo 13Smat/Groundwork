@@ -187,6 +187,7 @@ export function SheetMarkup({
   highlightIds = NO_HIGHLIGHTS,
   hiddenItemIds,
   focusToken = "",
+  scheduleBox = null,
   onSaved,
 }: {
   takeoffId: string;
@@ -202,6 +203,7 @@ export function SheetMarkup({
   highlightIds?: readonly string[];
   hiddenItemIds?: ReadonlySet<string>;
   focusToken?: string;
+  scheduleBox?: { x: number; y: number; width: number; height: number } | null;
   onSaved?: () => void;
 }) {
   const [features, setFeatures] = useState<SheetFeature[]>([]);
@@ -889,6 +891,19 @@ export function SheetMarkup({
             viewBox={viewport ? `0 0 ${viewport.width} ${viewport.height}` : undefined}
             aria-hidden="true"
           >
+            {scheduleBox ? (
+              <rect
+                data-schedule-highlight="true"
+                x={scheduleBox.x}
+                y={scheduleBox.y}
+                width={scheduleBox.width}
+                height={scheduleBox.height}
+                fill="#111"
+                fillOpacity={0.12}
+                stroke="#111"
+                strokeWidth={3}
+              />
+            ) : null}
             {features.map((feature, index) => {
               if (hiddenItemIds?.has(feature.itemId)) {
                 return null;

@@ -13696,6 +13696,144 @@
         ]
       }
     },
+    "/schedule-drafts/{id}/accept": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "proposed_name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "takeoff_item_id": {
+                    "format": "uuid",
+                    "nullable": true,
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "created_item": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "measurement_id": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "accepted"
+                      ],
+                      "type": "string"
+                    },
+                    "takeoff_item_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "takeoff_item_id",
+                    "measurement_id",
+                    "created_item",
+                    "quantity"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/schedule-drafts/{id}/dismiss": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "dismissed"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
     "/search": {
       "get": {
         "parameters": [
@@ -17171,6 +17309,407 @@
                     "kind",
                     "quantity",
                     "unit"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/takeoffs/{id}/schedules": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "sheets": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "message": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "enum": [
+                              "extracted",
+                              "no_text_layer",
+                              "no_table",
+                              "needs_review"
+                            ],
+                            "type": "string"
+                          },
+                          "page_index": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "accepted_measurement_id": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "ambiguous": {
+                                  "type": "boolean"
+                                },
+                                "bbox": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "x",
+                                    "y",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "type": "object"
+                                },
+                                "botanical_name": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "common_name": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "match_confidence": {
+                                  "nullable": true,
+                                  "type": "number"
+                                },
+                                "matched_catalog_item_id": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "matched_takeoff_item_id": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "proposed_name": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "quantity": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "review_reason": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "row_index": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "sheet_id": {
+                                  "type": "string"
+                                },
+                                "size_label": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "draft",
+                                    "accepted",
+                                    "dismissed"
+                                  ],
+                                  "type": "string"
+                                },
+                                "symbol": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "sheet_id",
+                                "row_index",
+                                "status",
+                                "ambiguous",
+                                "review_reason",
+                                "quantity",
+                                "symbol",
+                                "botanical_name",
+                                "common_name",
+                                "size_label",
+                                "proposed_name",
+                                "matched_takeoff_item_id",
+                                "matched_catalog_item_id",
+                                "match_confidence",
+                                "bbox",
+                                "accepted_measurement_id"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "sheet_id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "sheet_id",
+                          "page_index",
+                          "outcome",
+                          "message",
+                          "rows"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "sheets"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/takeoffs/{id}/schedules/extract": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "sheet_id": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "sheets": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "message": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "enum": [
+                              "extracted",
+                              "no_text_layer",
+                              "no_table",
+                              "needs_review"
+                            ],
+                            "type": "string"
+                          },
+                          "page_index": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "rows": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "accepted_measurement_id": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "ambiguous": {
+                                  "type": "boolean"
+                                },
+                                "bbox": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "height": {
+                                      "type": "number"
+                                    },
+                                    "width": {
+                                      "type": "number"
+                                    },
+                                    "x": {
+                                      "type": "number"
+                                    },
+                                    "y": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "x",
+                                    "y",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "type": "object"
+                                },
+                                "botanical_name": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "common_name": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "match_confidence": {
+                                  "nullable": true,
+                                  "type": "number"
+                                },
+                                "matched_catalog_item_id": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "matched_takeoff_item_id": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "proposed_name": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "quantity": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "review_reason": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "row_index": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "sheet_id": {
+                                  "type": "string"
+                                },
+                                "size_label": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "draft",
+                                    "accepted",
+                                    "dismissed"
+                                  ],
+                                  "type": "string"
+                                },
+                                "symbol": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "sheet_id",
+                                "row_index",
+                                "status",
+                                "ambiguous",
+                                "review_reason",
+                                "quantity",
+                                "symbol",
+                                "botanical_name",
+                                "common_name",
+                                "size_label",
+                                "proposed_name",
+                                "matched_takeoff_item_id",
+                                "matched_catalog_item_id",
+                                "match_confidence",
+                                "bbox",
+                                "accepted_measurement_id"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "sheet_id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "sheet_id",
+                          "page_index",
+                          "outcome",
+                          "message",
+                          "rows"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "sheets"
                   ],
                   "type": "object"
                 }

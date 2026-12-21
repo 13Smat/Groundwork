@@ -35,6 +35,8 @@ const TENANT_TABLES = [
   "signature",
   "work_order",
   "planset_sheet",
+  "schedule_extraction",
+  "schedule_draft",
 ] as const;
 const AUTH_TABLES = [
   "app_user",
@@ -958,6 +960,8 @@ async function insertFixtures(workspaceA: string, workspaceB: string): Promise<F
     signature: { a: createId(), b: createId() },
     work_order: { a: createId(), b: createId() },
     planset_sheet: { a: createId(), b: createId() },
+    schedule_extraction: { a: createId(), b: createId() },
+    schedule_draft: { a: createId(), b: createId() },
   };
   const takeoffItem = { a: createId(), b: createId() };
   const pool = requireAdmin();
@@ -1214,6 +1218,41 @@ async function insertFixtures(workspaceA: string, workspaceB: string): Promise<F
       workspaceB,
       ids.takeoff.b,
       ids.file.b,
+    ],
+  );
+  await pool.query(
+    `insert into schedule_extraction (
+       id, workspace_id, takeoff_id, sheet_id, outcome, message
+     ) values
+       ($1, $2, $3, $4, 'no_text_layer', 'no text layer'),
+       ($5, $6, $7, $8, 'no_text_layer', 'no text layer')`,
+    [
+      ids.schedule_extraction.a,
+      workspaceA,
+      ids.takeoff.a,
+      ids.planset_sheet.a,
+      ids.schedule_extraction.b,
+      workspaceB,
+      ids.takeoff.b,
+      ids.planset_sheet.b,
+    ],
+  );
+  await pool.query(
+    `insert into schedule_draft (
+       id, workspace_id, takeoff_id, sheet_id, row_index, status,
+       quantity, proposed_name, bbox_x, bbox_y, bbox_width, bbox_height
+     ) values
+       ($1, $2, $3, $4, 0, 'draft', 12, 'White Oak', 72, 496, 400, 12),
+       ($5, $6, $7, $8, 0, 'draft', 4, 'Catch basin', 72, 400, 300, 12)`,
+    [
+      ids.schedule_draft.a,
+      workspaceA,
+      ids.takeoff.a,
+      ids.planset_sheet.a,
+      ids.schedule_draft.b,
+      workspaceB,
+      ids.takeoff.b,
+      ids.planset_sheet.b,
     ],
   );
   await pool.query(

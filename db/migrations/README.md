@@ -31,3 +31,5 @@ A new tenant table enables and forces row level security in its own migration, g
 `0020_planset_sheet.sql` adds `planset_sheet` and the takeoff plan-set columns. ADR 0026.
 
 `0021_sheet_measurement.sql` adds `measurement.sheet_id`, `sheet_geom`, and `sheet_curves`. A drawn sheet row has no `geom`. Writes need a confirmed scale and a sheet that is not NTS. ADR 0027.
+
+`0022_schedule_draft.sql` adds `schedule_extraction` and `schedule_draft`. Both force row security. A row is a suggestion until accept inserts a count measurement with no geometry. ADR 0029.
