@@ -12,6 +12,7 @@ import { api } from "../session";
 import { AssistPanel } from "./assist-panel";
 import { downloadTakeoff } from "./download";
 import { FieldQuantityPage } from "./field-entry";
+import { PlanSetPage } from "./planset-page";
 import { cutHole, holeTarget, mergeAreas, splitMeasurement } from "./edit-geometry";
 import type { DrawApi, SketchEvent } from "./editor-map";
 import { TakeoffMap } from "./editor-map";
@@ -77,7 +78,8 @@ export default function TakeoffEditorPage({
   const measurements = useQuery({
     queryKey: ["measurements", takeoffId],
     queryFn: () => api<MeasurementCollection>(`/takeoffs/${takeoffId}/measurements`),
-    enabled: Boolean(workspaceId) && takeoff.data?.kind !== "field",
+    enabled:
+      Boolean(workspaceId) && takeoff.data?.kind !== "field" && takeoff.data?.kind !== "planset",
   });
   const summary = useQuery({
     queryKey: ["takeoff-summary", takeoffId],
@@ -578,7 +580,7 @@ export default function TakeoffEditorPage({
     void patchCapture(captureId);
   }
 
-  if (!workspaceId || takeoff.isLoading || items.isLoading || measurements.isLoading) {
+  if (!workspaceId || takeoff.isLoading) {
     return <p>Loading the takeoff editor.</p>;
   }
   if (takeoff.isError || !takeoff.data) {
@@ -587,6 +589,12 @@ export default function TakeoffEditorPage({
         {message(takeoff.error, "That takeoff was not found.")}
       </p>
     );
+  }
+  if (takeoff.data.kind === "planset") {
+    return <PlanSetPage jobId={jobId} takeoffId={takeoffId} />;
+  }
+  if (items.isLoading || measurements.isLoading) {
+    return <p>Loading the takeoff editor.</p>;
   }
   if (items.isError && takeoff.data.kind !== "field") {
     return (

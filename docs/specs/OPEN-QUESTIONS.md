@@ -194,7 +194,7 @@ Spec 03 names notes, tasks, and files on a job and does not give columns. ADR 00
 
 Spec 04 says `final -> draft` creates version n+1 and keeps the old row read-only. The spec 01 sketch has `version` and no column that groups versions or points at the previous row. [ADR 0013](../adr/0013-takeoff-measurements.md) adds `lineage_id` and `supersedes_id`, inserts the new version, and copies measurements onto new ids. A partial unique index allows one `draft` or `in_review` row per lineage. The spec does not say whether two open versions may exist.
 
-The measurement sketch allows a null `takeoff_item_id` and requires exactly one of `geom` and `sheet_geom`. ADR 0013 requires `takeoff_item_id` and stores `geom` only. `sheet_geom` and `planset_sheet` wait for spec 12. A planset takeoff may omit imagery and a location. An aerial takeoff requires both.
+The measurement sketch allows a null `takeoff_item_id` and requires exactly one of `geom` and `sheet_geom`. ADR 0013 requires `takeoff_item_id` and stores `geom` only. `sheet_geom` waits for spec 12 part 2. ADR 0026 adds `planset_sheet`. A planset takeoff may omit imagery and a location. An aerial takeoff requires both.
 
 The entity table names deductions and the SQL sketch has no column. ADR 0013 stores them as a jsonb array of polygons, cuts those polygons out with `ST_Difference` before `ST_MakeValid`, and rewrites the array from the interior rings of the stored geometry.
 
@@ -223,6 +223,10 @@ Spec 05 says a site that crosses a seam is 409. ADR 0016 treats a seam as the ch
 The chip's longest side is at most 4096 px, resampled if the window is larger. Tiled windows are deferred. The API downloads the whole COG (refusing objects over 512 MiB) and crops a local file. A range read is later work. Simplification uses `0.5 * capture GSD` converted to pixels from the measured ground pixel size, then PostGIS warps to EPSG:4326. Polygons under 2 m² are dropped.
 
 The route is off unless `GROUNDWORK_AI_ASSIST` is `1` and `workspace.features.ai_assist` is true. The spec does not name the env flag. The mock reports `gpu_seconds = 0` and `cost_estimate_cents = 0`. `POST /segment/classes` returns no polygons. A final takeoff is 409. The spec files were not edited.
+
+## Plan-set `scale_source` names and the unit of `scale_units_per_pt`
+
+Spec 01 sketches `planset_sheet.scale_source` as `calibrated`, `title_block`, or `user`, and it does not name the unit of `scale_units_per_pt`. Issue #35 names `calibration`, `preset`, `text_suggestion`, and `copied`. [ADR 0026](../adr/0026-planset-sheet-scale.md) stores the issue names and meters per PDF point. Spec 12 lists `POST /takeoffs/:id/plansets`, `GET /takeoffs/:id/sheets`, and `PATCH /sheets/:id`. Calibration, the second-dimension check, apply-to-sheets, PDF bytes, and thumbnails use additional routes in this slice. `GET /sheets/:id/render` and `GET /sheets/:id/vectors` wait for later parts. The spec files were not edited.
 
 ## Parcel search radius, PNG imagery pixels, and the feature-tile budget
 

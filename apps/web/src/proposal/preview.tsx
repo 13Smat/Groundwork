@@ -32,7 +32,13 @@ function PreviewCanvas({ proposalId }: { proposalId: string }) {
       const data = new Uint8Array(await response.arrayBuffer());
       const pdfjs = await import("pdfjs-dist");
       pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-      const doc = await pdfjs.getDocument({ data }).promise;
+      const doc = await pdfjs.getDocument({
+        data,
+        cMapUrl: "/pdfjs/cmaps/",
+        cMapPacked: true,
+        standardFontDataUrl: "/pdfjs/standard_fonts/",
+        useSystemFonts: false,
+      }).promise;
       const page = await doc.getPage(1);
       const canvas = canvasRef.current;
       if (!canvas || cancelled) {

@@ -21,6 +21,7 @@ import {
   readProposalRenderJob,
   registerProposalRenderWorker,
 } from "../src/proposals/queue.js";
+import { enqueuePlansetProcess, registerPlansetProcessWorker } from "../src/planset/queue.js";
 import { startQueue } from "../src/queue.js";
 import { ensureBucket, putObject } from "../src/storage/s3.js";
 
@@ -68,12 +69,16 @@ const boss = await startQueue(readDatabaseUrl(), (error) => {
 });
 const tenantDb = createDb(pool);
 await registerProposalRenderWorker(boss, tenantDb);
+await registerPlansetProcessWorker(boss, tenantDb);
 const app = await buildApp({
   logger: createLogger("e2e"),
   database: { app: pool, auth: authPool },
   proposals: {
     dispatch: (message) => enqueueProposalRender(boss, message),
     readRenderJob: (jobId) => readProposalRenderJob(boss, jobId),
+  },
+  planset: {
+    dispatch: (message) => enqueuePlansetProcess(boss, message),
   },
 });
 process.on("SIGTERM", () => {

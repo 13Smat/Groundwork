@@ -133,6 +133,27 @@ export const TENANT_FIXTURES: Record<string, Fixture> = {
   "post /takeoffs/{id}/quantities": foreign(id("takeoff"), {
     body: { takeoff_item_id: "{{takeoffItem}}", quantity: "1", unit: "ft2" },
   }),
+  "post /takeoffs/{id}/plansets": foreign(id("takeoff"), {
+    body: { mime: "application/pdf" },
+  }),
+  "post /takeoffs/{id}/plansets/process": foreign(id("takeoff"), {
+    body: { file_id: "{{file}}" },
+  }),
+  "get /takeoffs/{id}/sheets": foreign(id("takeoff")),
+  "get /takeoffs/{id}/planset.pdf": foreign(id("takeoff")),
+  "post /takeoffs/{id}/sheets/apply-scale": foreign(id("takeoff"), {
+    body: { source_sheet_id: "{{sheet}}", sheet_ids: ["{{sheet}}"] },
+  }),
+  "get /sheets/{id}": foreign(id("sheet")),
+  "patch /sheets/{id}": foreign(id("sheet"), { body: { name: "Nope" } }),
+  "post /sheets/{id}/calibrate": foreign(id("sheet"), {
+    body: { x1: 0, y1: 0, x2: 72, y2: 0, length: 10, unit: "ft" },
+  }),
+  "post /sheets/{id}/scale-check": foreign(id("sheet"), {
+    body: { x1: 0, y1: 0, x2: 72, y2: 0, length: 10, unit: "ft" },
+  }),
+  "get /sheets/{id}/pdf": foreign(id("sheet")),
+  "get /sheets/{id}/thumbnail": foreign(id("sheet")),
 
   "post /jobs/{id}/estimates": foreign(id("job"), { body: {} }),
   "get /jobs/{id}/estimates": foreign(id("job")),

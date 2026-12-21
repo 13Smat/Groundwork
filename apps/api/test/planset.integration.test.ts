@@ -1,0 +1,390 @@
+import { createId, presetScaleUnitsPerPt } from "@groundwork/shared";
+import type { FastifyInstance } from "fastify";
+import type pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { Mailer } from "../src/auth/mail.js";
+import { buildApp } from "../src/app.js";
+import { readAppDatabaseUrl, readAuthDatabaseUrl, readDatabaseUrl } from "../src/config.js";
+import { createPool } from "../src/db/client.js";
+import { migrate } from "../src/db/migrate.js";
+
+const PASSWORD = "correct-horse-battery";
+const BROWSER = { origin: "http://127.0.0.1:5173", host: "127.0.0.1:5173" };
+
+type Session = { cookie: string };
+
+let app: FastifyInstance | undefined;
+let admin: pg.Pool | undefined;
+let pools: pg.Pool[] = [];
+let owner: Session;
+let workspaceId: string;
+
+const mailer: Mailer = {
+  async send() {
+    return undefined;
+  },
+};
+
+beforeAll(async () => {
+  await migrate("up");
+  admin = createPool(readDatabaseUrl());
+  const appPool = createPool(readAppDatabaseUrl());
+  const authPool = createPool(readAuthDatabaseUrl());
+  pools = [appPool, authPool];
+  app = await buildApp({
+    logger: false,
+    database: { app: appPool, auth: authPool },
+    mailer,
+  });
+  owner = await signUp("Planset Owner");
+  workspaceId = (await createWorkspace(owner.cookie, "Planset Co")).id;
+});
+
+afterAll(async () => {
+  await app?.close();
+  await Promise.all(pools.map((pool) => pool.end()));
+  await admin?.end();
+});
+
+function requireApp(): FastifyInstance {
+  if (!app) {
+    throw new Error("The API is not running.");
+  }
+  return app;
+}
+
+function requireAdmin(): pg.Pool {
+  if (!admin) {
+    throw new Error("Admin pool is not connected.");
+  }
+  return admin;
+}
+
+function cookieFrom(response: { headers: Record<string, unknown> }): string {
+  const raw = response.headers["set-cookie"];
+  const parts = Array.isArray(raw) ? raw : raw ? [String(raw)] : [];
+  const cookie = parts.map((part) => String(part).split(";")[0]).join("; ");
+  if (!cookie) {
+    throw new Error("The response did not set a session cookie.");
+  }
+  return cookie;
+}
+
+async function signUp(name: string): Promise<Session> {
+  const email = `${createId()}@example.com`;
+  const response = await requireApp().inject({
+    method: "POST",
+    url: "/auth/sign-up/email",
+    headers: { ...BROWSER, "content-type": "application/json" },
+    payload: { name, email, password: PASSWORD },
+  });
+  expect(response.statusCode, response.body).toBe(200);
+  return { cookie: cookieFrom(response) };
+}
+
+async function createWorkspace(cookie: string, name: string): Promise<{ id: string }> {
+  const response = await requireApp().inject({
+    method: "POST",
+    url: "/workspaces",
+    headers: { ...BROWSER, cookie, "content-type": "application/json" },
+    payload: { name },
+  });
+  expect(response.statusCode, response.body).toBe(201);
+  return response.json();
+}
+
+function headers(cookie = owner.cookie, workspace = workspaceId): Record<string, string> {
+  return {
+    ...BROWSER,
+    cookie,
+    "x-workspace-id": workspace,
+    "content-type": "application/json",
+  };
+}
+
+async function createPlansetTakeoff(): Promise<string> {
+  const job = await requireApp().inject({
+    method: "POST",
+    url: "/jobs",
+    headers: headers(),
+    payload: {
+      name: "Plan lot",
+      client: { name: "Ada", type: "residential" },
+      address: "100 Main St, Morganton, NC 28655",
+    },
+  });
+  expect(job.statusCode, job.body).toBe(201);
+  const takeoff = await requireApp().inject({
+    method: "POST",
+    url: `/jobs/${job.json().id}/takeoffs`,
+    headers: headers(),
+    payload: { kind: "planset" },
+  });
+  expect(takeoff.statusCode, takeoff.body).toBe(201);
+  return takeoff.json().id as string;
+}
+
+async function insertSheets(takeoffId: string, count: number): Promise<string[]> {
+  const fileId = createId();
+  await requireAdmin().query(
+    `insert into file (id, workspace_id, storage_key, mime, status)
+     values ($1, $2, $3, 'application/pdf', 'ready')`,
+    [fileId, workspaceId, `workspaces/${workspaceId}/${fileId}`],
+  );
+  await requireAdmin().query(
+    `update takeoff
+     set planset_file_id = $1, planset_status = 'ready'
+     where id = $2`,
+    [fileId, takeoffId],
+  );
+  const ids: string[] = [];
+  for (let page = 0; page < count; page += 1) {
+    const id = createId();
+    ids.push(id);
+    await requireAdmin().query(
+      `insert into planset_sheet (
+         id, workspace_id, takeoff_id, file_id, page_index, name,
+         width_pt, height_pt, page_kind, status, title_block_scale, title_block_scales
+       ) values ($1, $2, $3, $4, $5, $6, 612, 792, 'vector', 'ready', $7, $8)`,
+      [id, workspaceId, takeoffId, fileId, page, `Sheet ${page + 1}`, `1"=20'`, [`1"=20'`]],
+    );
+  }
+  return ids;
+}
+
+describe("plan-set sheets", () => {
+  it("starts a presigned PDF upload on a planset takeoff", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const started = await requireApp().inject({
+      method: "POST",
+      url: `/takeoffs/${takeoffId}/plansets`,
+      headers: headers(),
+      payload: { mime: "application/pdf", bytes: 1200 },
+    });
+    expect(started.statusCode, started.body).toBe(201);
+    expect(started.json().upload.method).toBe("PUT");
+    expect(started.json().upload.url).toMatch(/^http/);
+    const listed = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/sheets`,
+      headers: headers(),
+    });
+    expect(listed.statusCode, listed.body).toBe(200);
+    expect(listed.json().status).toBe("uploaded");
+  });
+
+  it("calibrates a 360 pt line as 100 ft and checks a second dimension", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const calibrated = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sheetId}/calibrate`,
+      headers: headers(),
+      payload: { x1: 72, y1: 200, x2: 432, y2: 200, length: 100, unit: "ft" },
+    });
+    expect(calibrated.statusCode, calibrated.body).toBe(200);
+    expect(calibrated.json().scale_state).toBe("confirmed");
+    expect(calibrated.json().measuring_blocked).toBe(false);
+    expect(calibrated.json().warnings).toContain("Check a second known dimension.");
+
+    const checked = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sheetId}/scale-check`,
+      headers: headers(),
+      payload: { x1: 72, y1: 280, x2: 432, y2: 280, length: 100, unit: "ft" },
+    });
+    expect(checked.statusCode, checked.body).toBe(200);
+    expect(checked.json().warning).toBe(false);
+    expect(Math.abs(checked.json().measured - 100) / 100).toBeLessThan(0.005);
+    expect(Number(checked.json().scale_check_delta_pct)).toBeLessThan(0.5);
+
+    const missed = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sheetId}/scale-check`,
+      headers: headers(),
+      payload: { x1: 72, y1: 280, x2: 432, y2: 280, length: 110, unit: "ft" },
+    });
+    expect(missed.statusCode, missed.body).toBe(200);
+    expect(missed.json().warning).toBe(true);
+    expect(Number(missed.json().scale_check_delta_pct)).toBeGreaterThan(2);
+    expect(missed.json().check_failed).toBe(true);
+  });
+
+  it("warns when calibration disagrees with the title block by more than 2%", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const calibrated = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sheetId}/calibrate`,
+      headers: headers(),
+      payload: { x1: 72, y1: 200, x2: 432, y2: 200, length: 50, unit: "ft" },
+    });
+    expect(calibrated.statusCode, calibrated.body).toBe(200);
+    expect(calibrated.json().half_size_warning).toBe(true);
+    expect(calibrated.json().scale_source).toBe("calibration");
+  });
+
+  it("copies scale to selected sheets and leaves them unconfirmed", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sourceId, otherId, thirdId] = await insertSheets(takeoffId, 3);
+    const preset = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sourceId}`,
+      headers: headers(),
+      payload: { preset: "1in=20ft", confirm: true },
+    });
+    expect(preset.statusCode, preset.body).toBe(200);
+    expect(preset.json().scale_state).toBe("confirmed");
+
+    const applied = await requireApp().inject({
+      method: "POST",
+      url: `/takeoffs/${takeoffId}/sheets/apply-scale`,
+      headers: headers(),
+      payload: { source_sheet_id: sourceId, sheet_ids: [otherId, thirdId] },
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const sheets = applied.json().sheets as Array<{
+      id: string;
+      scale_state: string;
+      scale_source: string;
+      scale_units_per_pt: string;
+    }>;
+    expect(sheets).toHaveLength(2);
+    for (const sheet of sheets) {
+      expect(sheet.scale_state).toBe("suggested");
+      expect(sheet.scale_source).toBe("copied");
+      expect(Number(sheet.scale_units_per_pt)).toBeCloseTo(presetScaleUnitsPerPt("1in=20ft"), 8);
+    }
+
+    const confirmed = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${otherId}`,
+      headers: headers(),
+      payload: { confirm: true },
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    expect(confirmed.json().scale_state).toBe("confirmed");
+  });
+
+  it("blocks measuring on an NTS sheet and asks before changing a confirmed scale", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const confirmed = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { preset: "1in=20ft", confirm: true },
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+
+    const blocked = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { preset: "1in=10ft" },
+    });
+    expect(blocked.statusCode, blocked.body).toBe(409);
+
+    const nts = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { nts: true },
+    });
+    expect(nts.statusCode, nts.body).toBe(200);
+    expect(nts.json().measuring_blocked).toBe(true);
+    expect(nts.json().measuring_blocked_reason).toMatch(/not to scale/);
+  });
+
+  it("keeps scale writes read-only on a final takeoff", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sourceId, otherId] = await insertSheets(takeoffId, 2);
+    const calibrated = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sourceId}/calibrate`,
+      headers: headers(),
+      payload: { x1: 72, y1: 200, x2: 432, y2: 200, length: 100, unit: "ft" },
+    });
+    expect(calibrated.statusCode, calibrated.body).toBe(200);
+
+    const review = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "in_review" },
+    });
+    expect(review.statusCode, review.body).toBe(200);
+    const final = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "final" },
+    });
+    expect(final.statusCode, final.body).toBe(200);
+
+    const calibrate = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sourceId}/calibrate`,
+      headers: headers(),
+      payload: {
+        x1: 72,
+        y1: 200,
+        x2: 432,
+        y2: 200,
+        length: 100,
+        unit: "ft",
+        confirm_recalc: true,
+      },
+    });
+    expect(calibrate.statusCode, calibrate.body).toBe(409);
+    expect(calibrate.json().detail).toMatch(/read-only/);
+
+    const checked = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sourceId}/scale-check`,
+      headers: headers(),
+      payload: { x1: 72, y1: 280, x2: 432, y2: 280, length: 100, unit: "ft" },
+    });
+    expect(checked.statusCode, checked.body).toBe(409);
+    expect(checked.json().detail).toMatch(/read-only/);
+
+    const applied = await requireApp().inject({
+      method: "POST",
+      url: `/takeoffs/${takeoffId}/sheets/apply-scale`,
+      headers: headers(),
+      payload: { source_sheet_id: sourceId, sheet_ids: [otherId] },
+    });
+    expect(applied.statusCode, applied.body).toBe(409);
+    expect(applied.json().detail).toMatch(/read-only/);
+
+    const source = await requireApp().inject({
+      method: "GET",
+      url: `/sheets/${sourceId}`,
+      headers: headers(),
+    });
+    expect(source.statusCode, source.body).toBe(200);
+    expect(source.json().scale_state).toBe("confirmed");
+    expect(source.json().scale_check_delta_pct).toBeNull();
+    const other = await requireApp().inject({
+      method: "GET",
+      url: `/sheets/${otherId}`,
+      headers: headers(),
+    });
+    expect(other.statusCode, other.body).toBe(200);
+    expect(other.json().scale_state).toBe("unset");
+  });
+
+  it("refuses a sheet from another workspace", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const other = await signUp("Other Planset");
+    const otherWorkspace = (await createWorkspace(other.cookie, "Other Co")).id;
+    const hidden = await requireApp().inject({
+      method: "GET",
+      url: `/sheets/${sheetId}`,
+      headers: headers(other.cookie, otherWorkspace),
+    });
+    expect(hidden.statusCode, hidden.body).toBe(404);
+  });
+});

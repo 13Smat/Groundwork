@@ -14093,6 +14093,930 @@
         ]
       }
     },
+    "/sheets/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "check_failed": {
+                      "type": "boolean"
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "height_pt": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "measuring_blocked": {
+                      "type": "boolean"
+                    },
+                    "measuring_blocked_reason": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "mixed_scale": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "page_index": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "page_kind": {
+                      "enum": [
+                        "vector",
+                        "raster",
+                        "mixed"
+                      ],
+                      "type": "string"
+                    },
+                    "rotation": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "uploaded",
+                        "processing",
+                        "ready",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    },
+                    "thumbnail_url": {
+                      "type": "string"
+                    },
+                    "title_block_scale": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title_block_scales": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "user_unit": {
+                      "type": "string"
+                    },
+                    "width_pt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "takeoff_id",
+                    "file_id",
+                    "page_index",
+                    "name",
+                    "width_pt",
+                    "height_pt",
+                    "rotation",
+                    "user_unit",
+                    "page_kind",
+                    "status",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "title_block_scale",
+                    "title_block_scales",
+                    "mixed_scale",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at",
+                    "check_failed",
+                    "measuring_blocked",
+                    "measuring_blocked_reason",
+                    "thumbnail_url"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "confirm_recalc": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "nts": {
+                    "type": "boolean"
+                  },
+                  "preset": {
+                    "type": "string"
+                  },
+                  "scale_source": {
+                    "enum": [
+                      "calibration",
+                      "preset",
+                      "text_suggestion",
+                      "copied"
+                    ],
+                    "type": "string"
+                  },
+                  "scale_units_per_pt": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "check_failed": {
+                      "type": "boolean"
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "height_pt": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "measuring_blocked": {
+                      "type": "boolean"
+                    },
+                    "measuring_blocked_reason": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "mixed_scale": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "page_index": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "page_kind": {
+                      "enum": [
+                        "vector",
+                        "raster",
+                        "mixed"
+                      ],
+                      "type": "string"
+                    },
+                    "recalc": {
+                      "additionalProperties": false,
+                      "nullable": true,
+                      "properties": {
+                        "after": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "area_m2": {
+                              "type": "number"
+                            },
+                            "count": {
+                              "type": "number"
+                            },
+                            "length_m": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "area_m2",
+                            "length_m",
+                            "count"
+                          ],
+                          "type": "object"
+                        },
+                        "before": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "area_m2": {
+                              "type": "number"
+                            },
+                            "count": {
+                              "type": "number"
+                            },
+                            "length_m": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "area_m2",
+                            "length_m",
+                            "count"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "before",
+                        "after"
+                      ],
+                      "type": "object"
+                    },
+                    "rotation": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "uploaded",
+                        "processing",
+                        "ready",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    },
+                    "thumbnail_url": {
+                      "type": "string"
+                    },
+                    "title_block_scale": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title_block_scales": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "user_unit": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "width_pt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "takeoff_id",
+                    "file_id",
+                    "page_index",
+                    "name",
+                    "width_pt",
+                    "height_pt",
+                    "rotation",
+                    "user_unit",
+                    "page_kind",
+                    "status",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "title_block_scale",
+                    "title_block_scales",
+                    "mixed_scale",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at",
+                    "check_failed",
+                    "measuring_blocked",
+                    "measuring_blocked_reason",
+                    "thumbnail_url",
+                    "warnings",
+                    "recalc"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/sheets/{id}/calibrate": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm_recalc": {
+                    "type": "boolean"
+                  },
+                  "length": {
+                    "exclusiveMinimum": true,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "unit": {
+                    "enum": [
+                      "ft",
+                      "m"
+                    ],
+                    "type": "string"
+                  },
+                  "x1": {
+                    "type": "number"
+                  },
+                  "x2": {
+                    "type": "number"
+                  },
+                  "y1": {
+                    "type": "number"
+                  },
+                  "y2": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x1",
+                  "y1",
+                  "x2",
+                  "y2",
+                  "length",
+                  "unit"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "check_failed": {
+                      "type": "boolean"
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "half_size_warning": {
+                      "type": "boolean"
+                    },
+                    "height_pt": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "measuring_blocked": {
+                      "type": "boolean"
+                    },
+                    "measuring_blocked_reason": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "mixed_scale": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "page_index": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "page_kind": {
+                      "enum": [
+                        "vector",
+                        "raster",
+                        "mixed"
+                      ],
+                      "type": "string"
+                    },
+                    "rotation": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "uploaded",
+                        "processing",
+                        "ready",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    },
+                    "thumbnail_url": {
+                      "type": "string"
+                    },
+                    "title_block_scale": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title_block_scales": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "user_unit": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "width_pt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "takeoff_id",
+                    "file_id",
+                    "page_index",
+                    "name",
+                    "width_pt",
+                    "height_pt",
+                    "rotation",
+                    "user_unit",
+                    "page_kind",
+                    "status",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "title_block_scale",
+                    "title_block_scales",
+                    "mixed_scale",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at",
+                    "check_failed",
+                    "measuring_blocked",
+                    "measuring_blocked_reason",
+                    "thumbnail_url",
+                    "warnings",
+                    "half_size_warning"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/sheets/{id}/pdf": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/sheets/{id}/scale-check": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "length": {
+                    "exclusiveMinimum": true,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "unit": {
+                    "enum": [
+                      "ft",
+                      "m"
+                    ],
+                    "type": "string"
+                  },
+                  "x1": {
+                    "type": "number"
+                  },
+                  "x2": {
+                    "type": "number"
+                  },
+                  "y1": {
+                    "type": "number"
+                  },
+                  "y2": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x1",
+                  "y1",
+                  "x2",
+                  "y2",
+                  "length",
+                  "unit"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "check_failed": {
+                      "type": "boolean"
+                    },
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "height_pt": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "measured": {
+                      "type": "number"
+                    },
+                    "measuring_blocked": {
+                      "type": "boolean"
+                    },
+                    "measuring_blocked_reason": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "mixed_scale": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "page_index": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "page_kind": {
+                      "enum": [
+                        "vector",
+                        "raster",
+                        "mixed"
+                      ],
+                      "type": "string"
+                    },
+                    "rotation": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "uploaded",
+                        "processing",
+                        "ready",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    },
+                    "thumbnail_url": {
+                      "type": "string"
+                    },
+                    "title_block_scale": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title_block_scales": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "user_unit": {
+                      "type": "string"
+                    },
+                    "warning": {
+                      "type": "boolean"
+                    },
+                    "width_pt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "takeoff_id",
+                    "file_id",
+                    "page_index",
+                    "name",
+                    "width_pt",
+                    "height_pt",
+                    "rotation",
+                    "user_unit",
+                    "page_kind",
+                    "status",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "title_block_scale",
+                    "title_block_scales",
+                    "mixed_scale",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at",
+                    "check_failed",
+                    "measuring_blocked",
+                    "measuring_blocked_reason",
+                    "thumbnail_url",
+                    "measured",
+                    "warning"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/sheets/{id}/thumbnail": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
     "/takeoff-items": {
       "get": {
         "parameters": [
@@ -15830,6 +16754,202 @@
         ]
       }
     },
+    "/takeoffs/{id}/planset.pdf": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/takeoffs/{id}/plansets": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "bytes": {
+                    "exclusiveMinimum": true,
+                    "maximum": 200000000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "mime": {
+                    "enum": [
+                      "application/pdf"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mime"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file_id": {
+                      "type": "string"
+                    },
+                    "upload": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "expires_in_seconds": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "headers": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "content-type": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "content-type"
+                          ],
+                          "type": "object"
+                        },
+                        "method": {
+                          "enum": [
+                            "PUT"
+                          ],
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "method",
+                        "headers",
+                        "expires_in_seconds"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "file_id",
+                    "upload"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/takeoffs/{id}/plansets/process": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "file_id": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "uploaded",
+                        "processing",
+                        "ready",
+                        "failed"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
     "/takeoffs/{id}/quantities": {
       "get": {
         "parameters": [
@@ -15989,6 +17109,427 @@
                     "kind",
                     "quantity",
                     "unit"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/takeoffs/{id}/sheets": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "file_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sheets": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "check_failed": {
+                            "type": "boolean"
+                          },
+                          "file_id": {
+                            "type": "string"
+                          },
+                          "height_pt": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "measuring_blocked": {
+                            "type": "boolean"
+                          },
+                          "measuring_blocked_reason": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "mixed_scale": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "nts": {
+                            "type": "boolean"
+                          },
+                          "page_index": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "page_kind": {
+                            "enum": [
+                              "vector",
+                              "raster",
+                              "mixed"
+                            ],
+                            "type": "string"
+                          },
+                          "rotation": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "scale_check_delta_pct": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_checked_at": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_source": {
+                            "enum": [
+                              "calibration",
+                              "preset",
+                              "text_suggestion",
+                              "copied"
+                            ],
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_state": {
+                            "enum": [
+                              "unset",
+                              "suggested",
+                              "confirmed"
+                            ],
+                            "type": "string"
+                          },
+                          "scale_units_per_pt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "uploaded",
+                              "processing",
+                              "ready",
+                              "failed"
+                            ],
+                            "type": "string"
+                          },
+                          "takeoff_id": {
+                            "type": "string"
+                          },
+                          "thumbnail_url": {
+                            "type": "string"
+                          },
+                          "title_block_scale": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "title_block_scales": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "user_unit": {
+                            "type": "string"
+                          },
+                          "width_pt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "takeoff_id",
+                          "file_id",
+                          "page_index",
+                          "name",
+                          "width_pt",
+                          "height_pt",
+                          "rotation",
+                          "user_unit",
+                          "page_kind",
+                          "status",
+                          "scale_state",
+                          "scale_units_per_pt",
+                          "scale_source",
+                          "title_block_scale",
+                          "title_block_scales",
+                          "mixed_scale",
+                          "nts",
+                          "scale_check_delta_pct",
+                          "scale_checked_at",
+                          "check_failed",
+                          "measuring_blocked",
+                          "measuring_blocked_reason",
+                          "thumbnail_url"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "status": {
+                      "enum": [
+                        "uploaded",
+                        "processing",
+                        "ready",
+                        "failed"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "error",
+                    "file_id",
+                    "sheets"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/takeoffs/{id}/sheets/apply-scale": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm_recalc": {
+                    "type": "boolean"
+                  },
+                  "confirm_sheet_ids": {
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "sheet_ids": {
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "source_sheet_id": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source_sheet_id",
+                  "sheet_ids"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "sheets": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "check_failed": {
+                            "type": "boolean"
+                          },
+                          "file_id": {
+                            "type": "string"
+                          },
+                          "height_pt": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "measuring_blocked": {
+                            "type": "boolean"
+                          },
+                          "measuring_blocked_reason": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "mixed_scale": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "nts": {
+                            "type": "boolean"
+                          },
+                          "page_index": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "page_kind": {
+                            "enum": [
+                              "vector",
+                              "raster",
+                              "mixed"
+                            ],
+                            "type": "string"
+                          },
+                          "rotation": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "scale_check_delta_pct": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_checked_at": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_source": {
+                            "enum": [
+                              "calibration",
+                              "preset",
+                              "text_suggestion",
+                              "copied"
+                            ],
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_state": {
+                            "enum": [
+                              "unset",
+                              "suggested",
+                              "confirmed"
+                            ],
+                            "type": "string"
+                          },
+                          "scale_units_per_pt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "uploaded",
+                              "processing",
+                              "ready",
+                              "failed"
+                            ],
+                            "type": "string"
+                          },
+                          "takeoff_id": {
+                            "type": "string"
+                          },
+                          "thumbnail_url": {
+                            "type": "string"
+                          },
+                          "title_block_scale": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "title_block_scales": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "user_unit": {
+                            "type": "string"
+                          },
+                          "width_pt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "takeoff_id",
+                          "file_id",
+                          "page_index",
+                          "name",
+                          "width_pt",
+                          "height_pt",
+                          "rotation",
+                          "user_unit",
+                          "page_kind",
+                          "status",
+                          "scale_state",
+                          "scale_units_per_pt",
+                          "scale_source",
+                          "title_block_scale",
+                          "title_block_scales",
+                          "mixed_scale",
+                          "nts",
+                          "scale_check_delta_pct",
+                          "scale_checked_at",
+                          "check_failed",
+                          "measuring_blocked",
+                          "measuring_blocked_reason",
+                          "thumbnail_url"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "sheets"
                   ],
                   "type": "object"
                 }

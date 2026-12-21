@@ -31,6 +31,7 @@ export function TakeoffStart({
   takeoffs,
   onCreate,
   onField,
+  onPlanset,
   onOpen,
 }: {
   captures: ImageryCapture[] | null;
@@ -40,6 +41,7 @@ export function TakeoffStart({
   takeoffs: readonly ListedTakeoff[] | null;
   onCreate: () => void;
   onField?: () => void;
+  onPlanset?: () => void;
   onOpen: (takeoffId: string) => void;
 }) {
   const blocked = captures !== null && captures.length === 0;
@@ -72,6 +74,11 @@ export function TakeoffStart({
       {onField ? (
         <Button type="button" variant="secondary" disabled={creating} onClick={onField}>
           Enter quantities
+        </Button>
+      ) : null}
+      {onPlanset ? (
+        <Button type="button" variant="secondary" disabled={creating} onClick={onPlanset}>
+          Plan-set takeoff
         </Button>
       ) : null}
       {takeoffs && takeoffs.length > 0 ? (
@@ -151,6 +158,27 @@ export function TakeoffsPanel({ jobId }: { jobId: string }) {
     }
   }
 
+  async function onPlanset() {
+    setError("");
+    setCreating(true);
+    try {
+      const created = await api<TakeoffRecord>(`/jobs/${jobId}/takeoffs`, {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "planset",
+          ...(job.data?.location_id ? { location_id: job.data.location_id } : {}),
+        }),
+      });
+      await navigate({
+        to: "/jobs/$jobId/takeoffs/$takeoffId",
+        params: { jobId, takeoffId: created.id },
+      });
+    } catch (err) {
+      setError(message(err, "Could not create the plan-set takeoff."));
+      setCreating(false);
+    }
+  }
+
   async function onCreate() {
     const capture = allowed?.[0];
     const siteId = job.data?.location_id;
@@ -206,6 +234,9 @@ export function TakeoffsPanel({ jobId }: { jobId: string }) {
       }}
       onField={() => {
         void onField();
+      }}
+      onPlanset={() => {
+        void onPlanset();
       }}
       onOpen={(takeoffId) => {
         void navigate({

@@ -92,6 +92,17 @@ const TENANT_ROUTES = [
   "post /detections/{id}/accept",
   "post /detections/{id}/reject",
   "get /takeoffs/{id}/summary",
+  "post /takeoffs/{id}/plansets",
+  "post /takeoffs/{id}/plansets/process",
+  "get /takeoffs/{id}/sheets",
+  "get /takeoffs/{id}/planset.pdf",
+  "post /takeoffs/{id}/sheets/apply-scale",
+  "get /sheets/{id}",
+  "patch /sheets/{id}",
+  "post /sheets/{id}/calibrate",
+  "post /sheets/{id}/scale-check",
+  "get /sheets/{id}/pdf",
+  "get /sheets/{id}/thumbnail",
   "post /jobs/{id}/estimates",
   "get /jobs/{id}/estimates",
   "get /estimates/{id}",
@@ -333,6 +344,17 @@ function tenantPayload(
       return { status: "in_review" };
     case "post /takeoffs/{id}/quantities":
       return { takeoff_item_id: createId(), quantity: "1", unit: "ft2" };
+    case "post /takeoffs/{id}/plansets":
+      return { mime: "application/pdf" };
+    case "post /takeoffs/{id}/plansets/process":
+      return { file_id: createId() };
+    case "post /takeoffs/{id}/sheets/apply-scale":
+      return { source_sheet_id: createId(), sheet_ids: [createId()] };
+    case "patch /sheets/{id}":
+      return { name: "Nope" };
+    case "post /sheets/{id}/calibrate":
+    case "post /sheets/{id}/scale-check":
+      return { x1: 0, y1: 0, x2: 72, y2: 0, length: 10, unit: "ft" };
     case "put /takeoffs/{id}/measurements":
       return { features: [] };
     case "post /takeoffs/{id}/assist":
@@ -802,7 +824,7 @@ describe("auth and workspaces", () => {
         const tags = operation.tags ?? [];
         const key = `${method} ${path}`;
         const tenantPath =
-          /^\/(workspaces\/|members\/|catalog-items|takeoff-items|takeoffs|measurements|detections|estimates|line-items|cost-recipes|formula\/|admin\/|imagery\/|clients|contacts|locations|jobs|search|pipeline\/|proposals|proposal-templates)/.test(
+          /^\/(workspaces\/|members\/|catalog-items|takeoff-items|takeoffs|sheets|measurements|detections|estimates|line-items|cost-recipes|formula\/|admin\/|imagery\/|clients|contacts|locations|jobs|search|pipeline\/|proposals|proposal-templates)/.test(
             path,
           );
         if (tenantPath && !tags.some((tag) => tag.startsWith("tenant-"))) {

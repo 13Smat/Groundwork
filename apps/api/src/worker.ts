@@ -10,6 +10,7 @@ const { startQueue } = await import("./queue.js");
 const { createDb, createPool } = await import("./db/client.js");
 const { registerImageryIngestWorker } = await import("./imagery/queue.js");
 const { registerProposalRenderWorker } = await import("./proposals/queue.js");
+const { registerPlansetProcessWorker } = await import("./planset/queue.js");
 const { closeProposalBrowser } = await import("./proposals/pdf.js");
 
 let stopping = false;
@@ -34,6 +35,7 @@ try {
   const tenantDb = createDb(appPool);
   await registerImageryIngestWorker(boss, tenantDb);
   await registerProposalRenderWorker(boss, tenantDb);
+  await registerPlansetProcessWorker(boss, tenantDb);
   logger.info({ database: redactDatabaseUrl(databaseUrl) }, "worker ready");
   const stop = async (): Promise<void> => {
     await shutdown(boss);
