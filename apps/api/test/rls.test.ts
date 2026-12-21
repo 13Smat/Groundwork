@@ -34,6 +34,7 @@ const TENANT_TABLES = [
   "proposal",
   "signature",
   "work_order",
+  "planset_sheet",
 ] as const;
 const AUTH_TABLES = [
   "app_user",
@@ -953,6 +954,7 @@ async function insertFixtures(workspaceA: string, workspaceB: string): Promise<F
     proposal: { a: createId(), b: createId() },
     signature: { a: createId(), b: createId() },
     work_order: { a: createId(), b: createId() },
+    planset_sheet: { a: createId(), b: createId() },
   };
   const takeoffItem = { a: createId(), b: createId() };
   const pool = requireAdmin();
@@ -1181,6 +1183,24 @@ async function insertFixtures(workspaceA: string, workspaceB: string): Promise<F
       ids.job.b,
       ids.estimate.b,
       ids.proposal.b,
+    ],
+  );
+  await pool.query(
+    `insert into planset_sheet (
+       id, workspace_id, takeoff_id, file_id, page_index, name,
+       width_pt, height_pt, page_kind, status
+     ) values
+       ($1, $2, $3, $4, 0, 'Sheet A', 612, 792, 'vector', 'ready'),
+       ($5, $6, $7, $8, 0, 'Sheet B', 612, 792, 'vector', 'ready')`,
+    [
+      ids.planset_sheet.a,
+      workspaceA,
+      ids.takeoff.a,
+      ids.file.a,
+      ids.planset_sheet.b,
+      workspaceB,
+      ids.takeoff.b,
+      ids.file.b,
     ],
   );
   return ids;
