@@ -1,6 +1,10 @@
+import { createReadStream, cpSync, existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const api = process.env.VITE_API_PROXY ?? "http://127.0.0.1:3001";
 
@@ -18,8 +22,44 @@ const proxy = {
   },
 };
 
+function pdfjsRoot(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const local = path.join(here, "node_modules/pdfjs-dist");
+  if (existsSync(local)) {
+    return local;
+  }
+  return path.join(here, "../../node_modules/pdfjs-dist");
+}
+
+/** Serve bundled pdf.js cmaps and fonts. No CDN. ADR 0026. */
+function pdfjsAssets(): Plugin {
+  const root = pdfjsRoot();
+  return {
+    name: "pdfjs-assets",
+    configureServer(server) {
+      server.middlewares.use("/pdfjs", (req, res, next) => {
+        const rel = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
+        const file = path.normalize(path.join(root, rel));
+        if (!file.startsWith(root) || !existsSync(file)) {
+          next();
+          return;
+        }
+        res.setHeader("content-type", "application/octet-stream");
+        createReadStream(file).pipe(res);
+      });
+    },
+    closeBundle() {
+      const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "dist/pdfjs");
+      cpSync(path.join(root, "cmaps"), path.join(out, "cmaps"), { recursive: true });
+      cpSync(path.join(root, "standard_fonts"), path.join(out, "standard_fonts"), {
+        recursive: true,
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pdfjsAssets()],
   server: {
     port: 5173,
     fs: {
@@ -55,6 +95,7 @@ export default defineConfig({
       "/proposal-templates": proxy,
       "/line-items": proxy,
       "/takeoffs": proxy,
+      "/sheets": proxy,
       "/measurements": proxy,
       "/detections": proxy,
       "/search": proxy,
