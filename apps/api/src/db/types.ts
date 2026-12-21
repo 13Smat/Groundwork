@@ -368,6 +368,9 @@ export interface Database {
     takeoff_item_id: string;
     kind: string;
     geom: unknown;
+    sheet_id: string | null;
+    sheet_geom: unknown;
+    sheet_curves: ColumnType<unknown, unknown, unknown>;
     value_m2: string | null;
     value_m: string | null;
     count: number | null;
