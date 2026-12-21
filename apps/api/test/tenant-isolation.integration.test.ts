@@ -208,6 +208,7 @@ describe("cross-tenant contract", () => {
       takeoff: takeoffId,
       file: imagery.fileId,
       sheet: sheetId,
+      viewport: await insertViewport(workspaceId, takeoffId, sheetId),
       scheduleDraft: await insertScheduleDraft(workspaceId, takeoffId, sheetId),
       measurement: imagery.measurementId,
       estimate: estimateId,
@@ -309,6 +310,21 @@ describe("cross-tenant contract", () => {
       [sheetId, workspaceId, takeoffId, fileId],
     );
     return sheetId;
+  }
+
+  async function insertViewport(
+    workspaceId: string,
+    takeoffId: string,
+    sheetId: string,
+  ): Promise<string> {
+    const viewportId = createId();
+    await admin.query(
+      `insert into sheet_viewport (
+         id, workspace_id, takeoff_id, sheet_id, name, min_x, min_y, max_x, max_y
+       ) values ($1, $2, $3, $4, 'Away region', 0, 0, 10, 10)`,
+      [viewportId, workspaceId, takeoffId, sheetId],
+    );
+    return viewportId;
   }
 
   async function insertScheduleDraft(

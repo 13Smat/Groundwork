@@ -149,6 +149,8 @@ export type SheetQuantity = {
   value_m2: number | null;
   value_m: number | null;
   count: number | null;
+  /** Already measured with a scale region's scale. A sheet-scale preview leaves it alone. */
+  locked?: boolean;
 };
 
 export type SheetGeom =
@@ -213,6 +215,9 @@ export function rescaleQuantity(
   oldScale: number,
   newScale: number,
 ): SheetQuantity {
+  if (quantity.locked) {
+    return quantity;
+  }
   if (oldScale <= 0 || newScale <= 0) {
     throw new RangeError("Scale must be positive.");
   }

@@ -114,6 +114,20 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
+export async function apiBlob(path: string): Promise<Blob> {
+  const headers = new Headers();
+  const me = queryClient.getQueryData<Me>(["me"]);
+  const workspaceId = me ? activeWorkspace(me)?.workspace_id : undefined;
+  if (workspaceId) {
+    headers.set("x-workspace-id", workspaceId);
+  }
+  const response = await fetch(path, { headers, credentials: "include" });
+  if (!response.ok) {
+    throw new ApiError(response.status, "The download failed.", []);
+  }
+  return response.blob();
+}
+
 export function loadMe(): Promise<Me> {
   return api<Me>("/me");
 }

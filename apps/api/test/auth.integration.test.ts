@@ -101,6 +101,14 @@ const TENANT_ROUTES = [
   "patch /sheets/{id}",
   "post /sheets/{id}/calibrate",
   "post /sheets/{id}/scale-check",
+  "get /sheets/{id}/viewports",
+  "post /sheets/{id}/viewports",
+  "patch /viewports/{id}",
+  "delete /viewports/{id}",
+  "post /viewports/{id}/calibrate",
+  "post /viewports/{id}/scale-check",
+  "get /sheets/{id}/export",
+  "patch /measurements/{id}",
   "get /sheets/{id}/pdf",
   "get /sheets/{id}/thumbnail",
   "get /takeoffs/{id}/schedules",
@@ -358,7 +366,15 @@ function tenantPayload(
       return { name: "Nope" };
     case "post /sheets/{id}/calibrate":
     case "post /sheets/{id}/scale-check":
+    case "post /viewports/{id}/calibrate":
+    case "post /viewports/{id}/scale-check":
       return { x1: 0, y1: 0, x2: 72, y2: 0, length: 10, unit: "ft" };
+    case "post /sheets/{id}/viewports":
+      return { name: "Nope", min_x: 0, min_y: 0, max_x: 10, max_y: 10 };
+    case "patch /viewports/{id}":
+      return { name: "Nope" };
+    case "patch /measurements/{id}":
+      return { depth_override_in: 4 };
     case "put /takeoffs/{id}/measurements":
       return { features: [] };
     case "post /takeoffs/{id}/assist":
@@ -832,7 +848,7 @@ describe("auth and workspaces", () => {
         const tags = operation.tags ?? [];
         const key = `${method} ${path}`;
         const tenantPath =
-          /^\/(workspaces\/|members\/|catalog-items|takeoff-items|takeoffs|sheets|measurements|detections|estimates|line-items|cost-recipes|formula\/|admin\/|imagery\/|clients|contacts|locations|jobs|search|pipeline\/|proposals|proposal-templates|schedule-drafts)/.test(
+          /^\/(workspaces\/|members\/|catalog-items|takeoff-items|takeoffs|sheets|viewports|measurements|detections|estimates|line-items|cost-recipes|formula\/|admin\/|imagery\/|clients|contacts|locations|jobs|search|pipeline\/|proposals|proposal-templates|schedule-drafts)/.test(
             path,
           );
         if (tenantPath && !tags.some((tag) => tag.startsWith("tenant-"))) {

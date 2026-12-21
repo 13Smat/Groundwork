@@ -8,6 +8,8 @@ import {
   marginPct,
   priceFromCost,
   priceManualLine,
+  depthWeightedCanonical,
+  formulaUsesDepth,
   priceRecipeComponent,
   QuantityRangeError,
   roundQty,
@@ -319,6 +321,34 @@ function measureKind(value: string): MeasureKind {
   });
 }
 
+function canonicalOf(
+  kind: MeasureKind,
+  row: { value_m2: string | null; value_m: string | null; count: number | null },
+): string {
+  if (kind === "area") {
+    return row.value_m2 ?? "0";
+  }
+  if (kind === "length") {
+    return row.value_m ?? "0";
+  }
+  return String(row.count ?? 0);
+}
+
+function syncDepthIn(
+  recipes: readonly {
+    id: string;
+    name: string;
+    variables: Record<string, string>;
+    formulas: readonly string[];
+  }[],
+): string | null {
+  const depthRecipes = recipes
+    .filter((recipe) => recipe.formulas.some((formula) => formulaUsesDepth(formula)))
+    .slice()
+    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+  return depthRecipes[0]?.variables.depth_in ?? null;
+}
+
 function sourceOf(value: string): "recipe" | "manual" {
   if (value === "recipe" || value === "manual") {
     return value;
@@ -594,7 +624,7 @@ async function generateLines(
 ): Promise<PricedLine[]> {
   const measurements = await trx
     .selectFrom("measurement")
-    .select(["id", "takeoff_item_id", "kind", "value_m2", "value_m", "count"])
+    .select(["id", "takeoff_item_id", "kind", "value_m2", "value_m", "count", "depth_override_in"])
     .where("takeoff_id", "=", takeoffId)
     .execute();
   if (measurements.length === 0) {
@@ -645,23 +675,29 @@ async function generateLines(
       const mine = measurements.filter(
         (row) => row.takeoff_item_id === item.id && row.kind === kind,
       );
-      const canonicalQty = sumQuantities(
-        mine.map((row) => {
-          if (kind === "area") {
-            return row.value_m2 ?? "0";
-          }
-          if (kind === "length") {
-            return row.value_m ?? "0";
-          }
-          return String(row.count ?? 0);
-        }),
-      );
+      const slices = mine.map((row) => ({
+        canonicalQty: canonicalOf(kind, row),
+        depthOverrideIn: row.depth_override_in,
+      }));
+      const canonicalQty = sumQuantities(slices.map((slice) => slice.canonicalQty));
+      const itemRecipes = recipes.filter((recipe) => recipe.takeoff_item_id === item.id);
       return {
         takeoffItemId: item.id,
         name: item.name,
         defaultUnit: item.default_unit,
         measureKind: kind,
         canonicalQty,
+        slices,
+        syncDepthIn: syncDepthIn(
+          itemRecipes.map((recipe) => ({
+            id: recipe.id,
+            name: recipe.name,
+            variables: asVariables(recipe.variables),
+            formulas: components
+              .filter((component) => component.recipe_id === recipe.id)
+              .map((component) => component.qty_formula),
+          })),
+        ),
         measurementIds: mine.map((row) => row.id),
         recipes: recipes
           .filter((recipe) => recipe.takeoff_item_id === item.id)
@@ -782,6 +818,45 @@ function moneyFromRates(line: LineRow, rates: EstimateRates): LineMoney {
   };
 }
 
+async function formulaInputQty(
+  trx: Trx,
+  line: LineRow,
+  formula: string,
+  variables: Record<string, string>,
+): Promise<string> {
+  const fallback = line.input_qty ?? "0";
+  const ids = asUuidArray(line.measurement_ids);
+  if (ids.length === 0) {
+    return fallback;
+  }
+  const rows = await trx
+    .selectFrom("measurement")
+    .select(["kind", "value_m2", "value_m", "count", "depth_override_in"])
+    .where("id", "in", ids)
+    .execute();
+  if (rows.length === 0 || rows.every((row) => row.depth_override_in === null)) {
+    return fallback;
+  }
+  const kind = measureKind(rows[0]?.kind ?? "area");
+  const slices = rows
+    .filter((row) => row.kind === kind)
+    .map((row) => ({
+      canonicalQty: canonicalOf(kind, row),
+      depthOverrideIn: row.depth_override_in,
+    }));
+  const canonical = formulaUsesDepth(formula)
+    ? depthWeightedCanonical(slices, variables.depth_in ?? null)
+    : sumQuantities(slices.map((slice) => slice.canonicalQty));
+  if (!line.input_unit) {
+    return canonical;
+  }
+  try {
+    return takeoffQuantityForRecipe(kind, canonical, line.input_unit);
+  } catch {
+    return fallback;
+  }
+}
+
 function unitPrice(qty: string, price: bigint): string {
   try {
     const quantity = roundQty(qty);
@@ -890,14 +965,16 @@ async function moneyFromFormula(trx: Trx, line: LineRow, rates: EstimateRates): 
     };
   }
   const taxCode = line.tax_code;
+  const variables = { ...asVariables(component.variables), ...asVariables(line.variables) };
+  const inputQty = await formulaInputQty(trx, line, component.qty_formula, variables);
   const priced = priceRecipeComponent({
     formula: component.qty_formula,
     componentId: component.id,
     catalogItemId: component.catalog_item_id,
     unitCostCents: component.unit_cost_cents,
-    inputQty: line.input_qty,
+    inputQty,
     inputUnit: line.input_unit ?? component.input_unit,
-    variables: { ...asVariables(component.variables), ...asVariables(line.variables) },
+    variables,
     overheadPct: lineOverhead(line, rates),
     markupPct: lineMarkup(line, rates),
     taxRate: rates.taxRate,
@@ -1584,6 +1661,7 @@ type TakeoffQty = {
   id: string;
   name: string;
   measureKind: MeasureKind;
+  /** Depth-weighted when a measurement overrides depth. Otherwise the raw sum. */
   canonicalQty: string;
   qty: string;
   unit: string;
@@ -1646,7 +1724,7 @@ async function comparedTakeoff(
 async function loadCurrentItems(trx: Trx, takeoffId: string): Promise<TakeoffQty[]> {
   const measurements = await trx
     .selectFrom("measurement")
-    .select(["id", "takeoff_item_id", "kind", "value_m2", "value_m", "count"])
+    .select(["id", "takeoff_item_id", "kind", "value_m2", "value_m", "count", "depth_override_in"])
     .where("takeoff_id", "=", takeoffId)
     .execute();
   if (measurements.length === 0) {
@@ -1658,6 +1736,23 @@ async function loadCurrentItems(trx: Trx, takeoffId: string): Promise<TakeoffQty
     .selectAll()
     .where("id", "in", itemIds)
     .execute();
+  const recipes = await trx
+    .selectFrom("cost_recipe")
+    .select(["id", "name", "takeoff_item_id", "variables"])
+    .where("takeoff_item_id", "in", itemIds)
+    .where("status", "=", "active")
+    .execute();
+  const recipeIds = recipes.map((recipe) => recipe.id);
+  const formulas =
+    recipeIds.length === 0
+      ? []
+      : (
+          await sql<{ recipe_id: string; qty_formula: string }>`
+            select recipe_id::text as recipe_id, qty_formula
+            from recipe_component
+            where recipe_id = any(${recipeIds}::uuid[])
+          `.execute(trx)
+        ).rows;
   const quantities: TakeoffQty[] = [];
   for (const item of items) {
     const kind = measureKind(item.measure_kind);
@@ -1665,17 +1760,23 @@ async function loadCurrentItems(trx: Trx, takeoffId: string): Promise<TakeoffQty
     if (mine.length === 0) {
       continue;
     }
-    const canonicalQty = sumQuantities(
-      mine.map((row) => {
-        if (kind === "area") {
-          return row.value_m2 ?? "0";
-        }
-        if (kind === "length") {
-          return row.value_m ?? "0";
-        }
-        return String(row.count ?? 0);
-      }),
+    const slices = mine.map((row) => ({
+      canonicalQty: canonicalOf(kind, row),
+      depthOverrideIn: row.depth_override_in,
+    }));
+    const depth = syncDepthIn(
+      recipes
+        .filter((recipe) => recipe.takeoff_item_id === item.id)
+        .map((recipe) => ({
+          id: recipe.id,
+          name: recipe.name,
+          variables: asVariables(recipe.variables),
+          formulas: formulas
+            .filter((formula) => formula.recipe_id === recipe.id)
+            .map((formula) => formula.qty_formula),
+        })),
     );
+    const canonicalQty = depthWeightedCanonical(slices, depth);
     let qty = canonicalQty;
     let unit = canonicalUnit(kind);
     try {
@@ -1847,7 +1948,7 @@ async function syncChangedLine(
   }
   const next = await moneyFromFormula(
     trx,
-    { ...line, input_qty: inputQty, input_unit: inputUnit },
+    { ...line, input_qty: inputQty, input_unit: inputUnit, measurement_ids: item.measurementIds },
     rates,
   );
   await trx

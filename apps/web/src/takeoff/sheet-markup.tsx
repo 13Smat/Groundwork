@@ -1,13 +1,17 @@
 import {
+  activeScaleRegion,
+  chooseScaleRegion,
   createId,
   flattenSheetGeom,
   moveSheetVertex,
   orthoPoint,
   pointInSheetGeom,
   quantityFromSheetMarkup,
+  sheetAnchor,
   sheetGeomTargets,
   snapSheetPoint,
   translateSheetGeom,
+  type ScaleRegion,
   type SheetCurve,
   type SheetGeom,
   type SheetPoint,
@@ -24,8 +28,9 @@ import {
   type WheelEvent,
 } from "react";
 
-import { api } from "../session";
+import { api, apiBlob } from "../session";
 import { itemColor } from "./quantities";
+import { ScaleRegionList, type ScaleRegionView } from "./scale-regions";
 import type { MeasureKind, TakeoffItemRow } from "./types";
 
 export type SheetFeature = {
@@ -35,9 +40,10 @@ export type SheetFeature = {
   geom: SheetGeom;
   curves: SheetCurve[];
   saved: boolean;
+  depthOverrideIn: string | null;
 };
 
-type Tool = "select" | "polygon" | "cutout" | "curve" | "line" | "count";
+type Tool = "select" | "polygon" | "cutout" | "curve" | "line" | "count" | "region";
 
 const NO_HIGHLIGHTS: readonly string[] = [];
 
@@ -219,6 +225,14 @@ export function SheetMarkup({
   const [spaceDown, setSpaceDown] = useState(false);
   const [help, setHelp] = useState(false);
   const [error, setError] = useState("");
+  const [regions, setRegions] = useState<ScaleRegionView[]>([]);
+  const [regionStart, setRegionStart] = useState<SheetPoint | null>(null);
+  const [hover, setHover] = useState<SheetPoint | null>(null);
+  const [depthDraft, setDepthDraft] = useState("");
+  const [calibrate, setCalibrate] = useState<{ id: string; points: SheetPoint[] } | null>(null);
+  const [calibrateLength, setCalibrateLength] = useState("10");
+  const [calibrateUnit, setCalibrateUnit] = useState<"ft" | "m">("ft");
+  const [regionTick, setRegionTick] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [zoomAttempt, setZoomAttempt] = useState({ token: "", count: 0 });
@@ -228,6 +242,12 @@ export function SheetMarkup({
   const dragStart = useRef<SheetFeature[] | null>(null);
   const deleted = useRef<string[]>([]);
   const surfaceRef = useRef<HTMLDivElement>(null);
+
+  function selectFeature(id: string | null): void {
+    setSelectedId(id);
+    const feature = features.find((row) => row.id === id);
+    setDepthDraft(feature?.kind === "area" ? (feature.depthOverrideIn ?? "") : "");
+  }
 
   const activeItems = items.filter((item) => item.archived_at === null);
   const active = activeItems.find((item) => item.id === itemId) ?? activeItems[0] ?? null;
@@ -243,6 +263,7 @@ export function SheetMarkup({
           kind: MeasureKind;
           sheet_id: string | null;
           sheet_curves?: SheetCurve[];
+          depth_override_in?: string | null;
         };
       }>;
     }>(`/takeoffs/${takeoffId}/measurements`)
@@ -260,6 +281,7 @@ export function SheetMarkup({
               geom: feature.geometry,
               curves: feature.properties.sheet_curves ?? [],
               saved: true,
+              depthOverrideIn: feature.properties.depth_override_in ?? null,
             })),
         );
         setPast([]);
@@ -274,6 +296,24 @@ export function SheetMarkup({
       cancelled = true;
     };
   }, [takeoffId, sheetId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ viewports?: ScaleRegionView[] }>(`/sheets/${sheetId}/viewports`)
+      .then((body) => {
+        if (!cancelled) {
+          setRegions(body.viewports ?? []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRegions([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetId, regionTick]);
 
   useEffect(() => {
     if (!focusToken || zoomedToken.current === focusToken || !viewport) {
@@ -391,6 +431,7 @@ export function SheetMarkup({
           geom: { type: "Polygon", coordinates: [closeRing(draft)] },
           curves: [],
           saved: false,
+          depthOverrideIn: null,
         },
       ]);
     } else if (tool === "line" && draft.length >= 2) {
@@ -403,6 +444,7 @@ export function SheetMarkup({
           geom: { type: "LineString", coordinates: draft },
           curves: [],
           saved: false,
+          depthOverrideIn: null,
         },
       ]);
     } else if (tool === "cutout" && draft.length >= 3 && selectedId) {
@@ -429,10 +471,46 @@ export function SheetMarkup({
       event.preventDefault();
       return;
     }
+    const raw = pdfFromEvent(event);
+    if (tool === "region" && raw && viewport) {
+      const point = placePoint(raw, regionStart);
+      if (!regionStart) {
+        setRegionStart(point);
+        return;
+      }
+      const minX = Math.min(regionStart[0], point[0]);
+      const minY = Math.min(regionStart[1], point[1]);
+      const maxX = Math.max(regionStart[0], point[0]);
+      const maxY = Math.max(regionStart[1], point[1]);
+      setRegionStart(null);
+      if (maxX === minX || maxY === minY) {
+        return;
+      }
+      void api(`/sheets/${sheetId}/viewports`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Untitled region",
+          min_x: minX,
+          min_y: minY,
+          max_x: maxX,
+          max_y: maxY,
+        }),
+      })
+        .then(() => reloadRegions())
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : "Could not save that scale region.");
+        });
+      return;
+    }
+    if (calibrate && raw && viewport) {
+      const point = placePoint(raw, calibrate.points[0] ?? null);
+      const points = [...calibrate.points, point];
+      setCalibrate({ ...calibrate, points });
+      return;
+    }
     if (blocked || !viewport) {
       return;
     }
-    const raw = pdfFromEvent(event);
     if (!raw) {
       return;
     }
@@ -459,6 +537,7 @@ export function SheetMarkup({
           geom: { type: "Point", coordinates: point },
           curves: [],
           saved: false,
+          depthOverrideIn: null,
         },
       ]);
       return;
@@ -496,7 +575,7 @@ export function SheetMarkup({
           vertex !== null || pointInSheetGeom(point, flattenSheetGeom(feature.geom, feature.curves))
         );
       });
-      setSelectedId(hit?.id ?? null);
+      selectFeature(hit?.id ?? null);
       if (hit) {
         dragStart.current = features;
         drag.current = { kind: "move", id: hit.id, last: point };
@@ -529,7 +608,7 @@ export function SheetMarkup({
           return { ...feature, curves, saved: false };
         }),
       );
-      setSelectedId(targetId);
+      selectFeature(targetId);
       return;
     }
     if (tool === "polygon" || tool === "line" || tool === "cutout") {
@@ -538,6 +617,10 @@ export function SheetMarkup({
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const raw = pdfFromEvent(event);
+    if (raw) {
+      setHover(raw);
+    }
     const current = drag.current;
     if (!current) {
       return;
@@ -549,7 +632,6 @@ export function SheetMarkup({
       });
       return;
     }
-    const raw = pdfFromEvent(event);
     if (!raw) {
       return;
     }
@@ -652,7 +734,7 @@ export function SheetMarkup({
       }
       if (event.key === "Escape") {
         setDraft([]);
-        setSelectedId(null);
+        selectFeature(null);
       }
       if (
         (event.key === "Delete" || event.key === "Backspace") &&
@@ -664,7 +746,7 @@ export function SheetMarkup({
           deleted.current.push(current.id);
         }
         remember(features.filter((feature) => feature.id !== selectedId));
-        setSelectedId(null);
+        selectFeature(null);
       }
       if ((event.metaKey || event.ctrlKey) && event.key === "z") {
         event.preventDefault();
@@ -710,6 +792,46 @@ export function SheetMarkup({
     };
   });
 
+  function reloadRegions(): void {
+    setRegionTick((tick) => tick + 1);
+  }
+
+  async function downloadExport(path: string, filename: string): Promise<void> {
+    try {
+      const blob = await apiBlob(path);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not export.");
+    }
+  }
+
+  async function saveDepth(next: string | null): Promise<void> {
+    if (!selected || selected.kind !== "area") {
+      return;
+    }
+    setFeatures((rows) =>
+      rows.map((feature) =>
+        feature.id === selected.id ? { ...feature, depthOverrideIn: next } : feature,
+      ),
+    );
+    if (!selected.saved) {
+      return;
+    }
+    try {
+      await api(`/measurements/${selected.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ depth_override_in: next === null ? null : Number(next) }),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the depth override.");
+    }
+  }
+
   async function save() {
     setError("");
     try {
@@ -727,6 +849,8 @@ export function SheetMarkup({
             sheet_id: sheetId,
             sheet_geom: feature.geom,
             sheet_curves: feature.curves,
+            depth_override_in:
+              feature.depthOverrideIn === null ? null : Number(feature.depthOverrideIn),
           })),
         }),
       });
@@ -764,6 +888,19 @@ export function SheetMarkup({
   }
 
   const selected = features.find((feature) => feature.id === selectedId) ?? null;
+  const scaleRegions: ScaleRegion[] = regions.map((region) => ({
+    id: region.id,
+    minX: Number(region.min_x),
+    minY: Number(region.min_y),
+    maxX: Number(region.max_x),
+    maxY: Number(region.max_y),
+    priority: region.priority,
+    nts: region.nts,
+    scaleState: region.scale_state,
+    scaleUnitsPerPt: region.scale_units_per_pt === null ? null : Number(region.scale_units_per_pt),
+  }));
+  const highlighted =
+    hover === null ? null : activeScaleRegion({ x: hover[0], y: hover[1] }, scaleRegions);
 
   return (
     <div className="flex flex-col gap-3">
@@ -797,6 +934,33 @@ export function SheetMarkup({
             {label}
           </Button>
         ))}
+        <Button
+          type="button"
+          variant={tool === "region" ? "primary" : "secondary"}
+          onClick={() => {
+            setTool("region");
+            setDraft([]);
+            setRegionStart(null);
+          }}
+        >
+          Scale region
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => void downloadExport(`/sheets/${sheetId}/export?format=png`, "sheet.png")}
+        >
+          Export sheet
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() =>
+            void downloadExport(`/takeoffs/${takeoffId}/export?format=csv`, "measurements.csv")
+          }
+        >
+          Export measurements
+        </Button>
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
           <input
             type="checkbox"
@@ -891,6 +1055,31 @@ export function SheetMarkup({
             viewBox={viewport ? `0 0 ${viewport.width} ${viewport.height}` : undefined}
             aria-hidden="true"
           >
+            {highlighted && viewport ? (
+              <rect
+                data-active-region={highlighted.id}
+                x={Math.min(
+                  viewport.convertToViewportPoint(highlighted.minX, highlighted.minY)[0] ?? 0,
+                  viewport.convertToViewportPoint(highlighted.maxX, highlighted.maxY)[0] ?? 0,
+                )}
+                y={Math.min(
+                  viewport.convertToViewportPoint(highlighted.minX, highlighted.minY)[1] ?? 0,
+                  viewport.convertToViewportPoint(highlighted.maxX, highlighted.maxY)[1] ?? 0,
+                )}
+                width={Math.abs(
+                  (viewport.convertToViewportPoint(highlighted.maxX, highlighted.maxY)[0] ?? 0) -
+                    (viewport.convertToViewportPoint(highlighted.minX, highlighted.minY)[0] ?? 0),
+                )}
+                height={Math.abs(
+                  (viewport.convertToViewportPoint(highlighted.maxX, highlighted.maxY)[1] ?? 0) -
+                    (viewport.convertToViewportPoint(highlighted.minX, highlighted.minY)[1] ?? 0),
+                )}
+                fill="rgb(11, 110, 79)"
+                fillOpacity={0.12}
+                stroke="rgb(11, 110, 79)"
+                strokeWidth={2}
+              />
+            ) : null}
             {scheduleBox ? (
               <rect
                 data-schedule-highlight="true"
@@ -998,24 +1187,156 @@ export function SheetMarkup({
           </svg>
         </div>
       </div>
+      <ScaleRegionList
+        regions={regions}
+        onRename={async (id, name) => {
+          await api(`/viewports/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ name }),
+          });
+          reloadRegions();
+        }}
+        onDelete={async (id) => {
+          await api(`/viewports/${id}`, { method: "DELETE" });
+          reloadRegions();
+        }}
+        onPreset={async (id, preset, confirmed) => {
+          await api(`/viewports/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              preset,
+              confirm: true,
+              ...(confirmed ? { confirm_recalc: true } : {}),
+            }),
+          });
+          reloadRegions();
+          onSaved?.();
+        }}
+        onCalibrate={(id) => {
+          setCalibrate({ id, points: [] });
+          setTool("select");
+        }}
+      />
+      {selected?.kind === "area" ? (
+        <label className="flex max-w-md flex-col gap-1 text-sm font-semibold">
+          Depth override (inches)
+          <input
+            className="min-h-11 rounded-md border border-line px-2 font-normal"
+            value={depthDraft}
+            onChange={(event) => setDepthDraft(event.target.value)}
+          />
+          <span className="flex gap-2">
+            <Button type="button" variant="secondary" onClick={() => void saveDepth(depthDraft)}>
+              Save
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setDepthDraft("");
+                void saveDepth(null);
+              }}
+            >
+              Clear
+            </Button>
+          </span>
+        </label>
+      ) : null}
       <ul className="text-sm">
         {features.map((feature) => {
+          const choice = chooseScaleRegion(sheetAnchor(feature.geom), scaleRegions);
+          const scale =
+            choice.status === "region"
+              ? choice.scaleUnitsPerPt
+              : choice.status === "sheet"
+                ? scaleUnitsPerPt
+                : null;
           const quantity =
-            scaleUnitsPerPt === null
-              ? null
-              : quantityFromSheetMarkup(feature.geom, scaleUnitsPerPt, feature.curves);
+            scale === null ? null : quantityFromSheetMarkup(feature.geom, scale, feature.curves);
           return (
             <li key={feature.id}>
-              {feature.kind}
-              {quantity?.value_m2
-                ? ` ${(quantity.value_m2 / (0.3048 * 0.3048)).toFixed(1)} ft²`
-                : ""}
-              {quantity?.value_m ? ` ${(quantity.value_m / 0.3048).toFixed(1)} ft` : ""}
-              {quantity?.count ? ` ${quantity.count}` : ""}
+              <button type="button" onClick={() => selectFeature(feature.id)}>
+                {feature.kind}
+                {quantity?.value_m2
+                  ? ` ${(quantity.value_m2 / (0.3048 * 0.3048)).toFixed(1)} ft²`
+                  : ""}
+                {quantity?.value_m ? ` ${(quantity.value_m / 0.3048).toFixed(1)} ft` : ""}
+                {quantity?.count ? ` ${quantity.count}` : ""}
+                {feature.depthOverrideIn ? ` · depth ${Number(feature.depthOverrideIn)} in` : ""}
+              </button>
             </li>
           );
         })}
       </ul>
+      <Dialog
+        open={calibrate !== null && calibrate.points.length >= 2}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCalibrate(null);
+          }
+        }}
+      >
+        <DialogContent
+          title="Calibrate scale region"
+          description="Enter the known length of the two points."
+        >
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Length
+            <input
+              className="min-h-11 rounded-md border border-line px-2 font-normal"
+              value={calibrateLength}
+              onChange={(event) => setCalibrateLength(event.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Unit
+            <select
+              aria-label="Calibration unit"
+              className="min-h-11 rounded-md border border-line px-2"
+              value={calibrateUnit}
+              onChange={(event) => setCalibrateUnit(event.target.value === "m" ? "m" : "ft")}
+            >
+              <option value="ft">ft</option>
+              <option value="m">m</option>
+            </select>
+          </label>
+          <Button
+            type="button"
+            onClick={() => {
+              if (!calibrate || calibrate.points.length < 2) {
+                return;
+              }
+              const [a, b] = calibrate.points;
+              if (!a || !b) {
+                return;
+              }
+              const region = regions.find((row) => row.id === calibrate.id);
+              void api(`/viewports/${calibrate.id}/calibrate`, {
+                method: "POST",
+                body: JSON.stringify({
+                  x1: a[0],
+                  y1: a[1],
+                  x2: b[0],
+                  y2: b[1],
+                  length: Number(calibrateLength),
+                  unit: calibrateUnit,
+                  ...(region?.scale_state === "confirmed" ? { confirm_recalc: true } : {}),
+                }),
+              })
+                .then(() => {
+                  setCalibrate(null);
+                  reloadRegions();
+                  onSaved?.();
+                })
+                .catch((err: unknown) => {
+                  setError(err instanceof Error ? err.message : "Could not calibrate that region.");
+                });
+            }}
+          >
+            Save calibration
+          </Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent
           title="Sheet shortcuts"

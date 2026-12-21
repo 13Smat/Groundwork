@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Scale regions, depth, and sheet export
+
+- A plan sheet can store rectangular scale regions. Migration `0023_sheet_viewport.sql`. ADR 0030. A measurement whose anchor sits in a confirmed region uses that region's scale. The smallest region wins. Equal area uses the lower priority, then id. A not-to-scale region blocks the measurement. Updating or deleting a region recomputes the sheet. The office list shows every region, including one still named Untitled region. The dev server proxies `/viewports`.
+- A measurement can set `depth_override_in` in inches. Recipe components that read `depth_in` use that depth for that measurement. Other components on the same item keep the raw quantity. Summary, estimate prefill, quantity diff, apply, and clone carry the override. A final takeoff returns 409.
+- `GET /sheets/:id/export` returns a PNG or a one-page PDF drawn on this machine, with the sheet, scale regions, and markups. `GET /takeoffs/:id/export?format=csv` lists measurements and a total row per takeoff item. Those totals match `GET /takeoffs/:id/summary`, including accepted schedule counts.
+- `info.version` stays `0.0.0`.
+
 ### Plan-set schedule text extraction
 
 - A plan sheet with a selectable text layer can produce draft schedule rows. Migration `0022_schedule_draft.sql`. ADR 0029. pdf.js text positions stay on this machine. A page with no text layer reports `no text layer`. An ambiguous header is flagged and stores no guessed rows.

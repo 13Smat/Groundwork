@@ -103,6 +103,7 @@ export type SummaryItem = {
   count: number | null;
   overlap_count: number;
   sheets: SummarySheet[];
+  depth_overrides: { measurement_id: string; depth_override_in: string }[];
   display: {
     sum_ft2: string | null;
     sum_yd2: string | null;
@@ -162,7 +163,8 @@ function rethrowTakeoff(error: unknown): never {
   const code = errorCode(error);
   if (
     text.includes("a final takeoff is read-only") ||
-    text.includes("measurements on a final takeoff")
+    text.includes("measurements on a final takeoff") ||
+    text.includes("scale regions on a final takeoff")
   ) {
     throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
   }
@@ -559,6 +561,7 @@ export async function cloneTakeoff(
       )
     `.execute(trx);
     const sheetMap = new Map<string, string>();
+    const viewportMap = new Map<string, string>();
     if (input.takeoff.kind === "planset") {
       await sql`
         update takeoff
@@ -592,9 +595,35 @@ export async function cloneTakeoff(
           where id = ${sheet.id}::uuid
         `.execute(trx);
       }
+      const viewports = await sql<{ id: string; sheet_id: string }>`
+        select id::text as id, sheet_id::text as sheet_id
+        from sheet_viewport
+        where takeoff_id = ${input.takeoff.id}::uuid
+      `.execute(trx);
+      for (const region of viewports.rows) {
+        const nextId = createId();
+        viewportMap.set(region.id, nextId);
+        const nextSheet = sheetMap.get(region.sheet_id);
+        if (!nextSheet) {
+          continue;
+        }
+        await sql`
+          insert into sheet_viewport (
+            id, workspace_id, takeoff_id, sheet_id, name, min_x, min_y, max_x, max_y, priority,
+            scale_state, scale_units_per_pt, scale_source, nts, scale_check_delta_pct,
+            scale_checked_at, created_by
+          )
+          select
+            ${nextId}::uuid, workspace_id, ${id}::uuid, ${nextSheet}::uuid, name,
+            min_x, min_y, max_x, max_y, priority, scale_state, scale_units_per_pt, scale_source,
+            nts, scale_check_delta_pct, scale_checked_at, ${input.memberId}
+          from sheet_viewport
+          where id = ${region.id}::uuid
+        `.execute(trx);
+      }
     }
-    const existing = await sql<{ id: string; sheet_id: string | null }>`
-      select id::text as id, sheet_id::text as sheet_id
+    const existing = await sql<{ id: string; sheet_id: string | null; viewport_id: string | null }>`
+      select id::text as id, sheet_id::text as sheet_id, viewport_id::text as viewport_id
       from measurement
       where takeoff_id = ${input.takeoff.id}::uuid
     `.execute(trx);
@@ -602,21 +631,23 @@ export async function cloneTakeoff(
       old_id: row.id,
       new_id: createId(),
       new_sheet_id: row.sheet_id ? (sheetMap.get(row.sheet_id) ?? row.sheet_id) : null,
+      new_viewport_id: row.viewport_id ? (viewportMap.get(row.viewport_id) ?? null) : null,
     }));
     if (existing.rows.length > 0) {
       await sql`
         insert into measurement (
           id, workspace_id, takeoff_id, takeoff_item_id, kind, geom, sheet_id, sheet_geom,
-          sheet_curves, value_m2, value_m, count, source, confidence, label, deductions, created_by
+          sheet_curves, viewport_id, depth_override_in, value_m2, value_m, count, source,
+          confidence, label, deductions, created_by
         )
         select
           u.new_id, m.workspace_id, ${id}::uuid, m.takeoff_item_id, m.kind, m.geom,
-          u.new_sheet_id, m.sheet_geom, m.sheet_curves,
+          u.new_sheet_id, m.sheet_geom, m.sheet_curves, u.new_viewport_id, m.depth_override_in,
           m.value_m2, m.value_m, m.count, m.source, m.confidence, m.label, m.deductions,
           ${input.memberId}
         from measurement m
         join jsonb_to_recordset(${JSON.stringify(mapping)}::jsonb)
-          as u(old_id uuid, new_id uuid, new_sheet_id uuid)
+          as u(old_id uuid, new_id uuid, new_sheet_id uuid, new_viewport_id uuid)
           on u.old_id = m.id
       `.execute(trx);
     }
@@ -1265,6 +1296,26 @@ export async function summarize(trx: Trx, takeoffId: string): Promise<SummaryIte
     overlapCount.set(overlap.takeoff_item_id, (overlapCount.get(overlap.takeoff_item_id) ?? 0) + 1);
   }
   const sheets = await sheetBreakdown(trx, takeoffId);
+  const depths = await sql<{
+    takeoff_item_id: string;
+    measurement_id: string;
+    depth_override_in: string;
+  }>`
+    select
+      takeoff_item_id::text as takeoff_item_id,
+      id::text as measurement_id,
+      depth_override_in::text as depth_override_in
+    from measurement
+    where takeoff_id = ${takeoffId}::uuid
+      and depth_override_in is not null
+    order by id
+  `.execute(trx);
+  const depthByItem = new Map<string, { measurement_id: string; depth_override_in: string }[]>();
+  for (const row of depths.rows) {
+    const list = depthByItem.get(row.takeoff_item_id) ?? [];
+    list.push({ measurement_id: row.measurement_id, depth_override_in: row.depth_override_in });
+    depthByItem.set(row.takeoff_item_id, list);
+  }
   return result.rows.map((row) => ({
     takeoff_item_id: row.takeoff_item_id,
     name: row.name,
@@ -1276,6 +1327,7 @@ export async function summarize(trx: Trx, takeoffId: string): Promise<SummaryIte
     count: row.count,
     overlap_count: overlapCount.get(row.takeoff_item_id) ?? 0,
     sheets: sheets.get(row.takeoff_item_id) ?? [],
+    depth_overrides: depthByItem.get(row.takeoff_item_id) ?? [],
     display: {
       sum_ft2: displayOrNull(row.sum_m2, "ft2"),
       sum_yd2: displayOrNull(row.sum_m2, "yd2"),

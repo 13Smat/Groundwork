@@ -29,6 +29,8 @@ export {
   canonicalUnit,
   convertQuantity,
   defaultTaxCode,
+  depthWeightedCanonical,
+  formulaUsesDepth,
   extendCents,
   isMaterialsTaxCode,
   linesFromGroups,

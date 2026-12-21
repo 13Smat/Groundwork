@@ -45,6 +45,7 @@ import {
   listScheduleSheets,
   replaceScheduleDrafts,
 } from "./schedule.js";
+import { registerViewportRoutes } from "./viewports.js";
 
 const TENANT = ["tenant-header"] as const;
 
@@ -912,4 +913,6 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
         }),
       ),
   );
+
+  await registerViewportRoutes(app, inWorkspace);
 }

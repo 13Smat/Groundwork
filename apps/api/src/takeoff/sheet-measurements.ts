@@ -1,6 +1,9 @@
 import {
+  chooseScaleRegion,
   measuringBlockedReason,
   quantityFromSheetMarkup,
+  sheetAnchor,
+  type ScaleRegion,
   type SheetCurve,
   type SheetGeom,
 } from "@groundwork/shared";
@@ -24,6 +27,7 @@ export type SheetMeasurementInput = {
   label: string | null;
   count: number | null;
   confidence: number | null;
+  depthOverrideIn?: string | null;
 };
 
 export type StoredSheetFeature = {
@@ -40,6 +44,8 @@ export type StoredSheetFeature = {
   geometry: SheetGeom;
   sheet_id: string;
   sheet_curves: SheetCurve[];
+  viewport_id: string | null;
+  depth_override_in: string | null;
 };
 
 function notFound(detail: string): ProblemError {
@@ -79,6 +85,8 @@ export async function listSheetFeatures(
     deductions: unknown;
     sheet_id: string;
     sheet_curves: unknown;
+    viewport_id: string | null;
+    depth_override_in: string | null;
     geojson: string;
   }>`
     select
@@ -94,6 +102,8 @@ export async function listSheetFeatures(
       deductions,
       sheet_id::text as sheet_id,
       sheet_curves,
+      viewport_id::text as viewport_id,
+      depth_override_in::text as depth_override_in,
       ST_AsGeoJSON(sheet_geom) as geojson
     from measurement
     where takeoff_id = ${takeoffId}::uuid
@@ -114,6 +124,8 @@ export async function listSheetFeatures(
     geometry: asGeom(JSON.parse(row.geojson) as unknown),
     sheet_id: row.sheet_id,
     sheet_curves: asCurves(row.sheet_curves),
+    viewport_id: row.viewport_id,
+    depth_override_in: row.depth_override_in,
   }));
 }
 
@@ -154,6 +166,59 @@ async function requireMeasurableSheet(
     throw conflict("Confirm the sheet scale before measuring.");
   }
   return { scale: Number(row.scale_units_per_pt) };
+}
+
+async function loadScaleRegions(trx: Trx, sheetId: string): Promise<ScaleRegion[]> {
+  const rows = await sql<{
+    id: string;
+    min_x: string;
+    min_y: string;
+    max_x: string;
+    max_y: string;
+    priority: number;
+    nts: boolean;
+    scale_state: ScaleRegion["scaleState"];
+    scale_units_per_pt: string | null;
+  }>`
+    select
+      id::text as id,
+      min_x::text as min_x,
+      min_y::text as min_y,
+      max_x::text as max_x,
+      max_y::text as max_y,
+      priority,
+      nts,
+      scale_state,
+      scale_units_per_pt::text as scale_units_per_pt
+    from sheet_viewport
+    where sheet_id = ${sheetId}::uuid
+  `.execute(trx);
+  return rows.rows.map((row) => ({
+    id: row.id,
+    minX: Number(row.min_x),
+    minY: Number(row.min_y),
+    maxX: Number(row.max_x),
+    maxY: Number(row.max_y),
+    priority: row.priority,
+    nts: row.nts,
+    scaleState: row.scale_state,
+    scaleUnitsPerPt: row.scale_units_per_pt === null ? null : Number(row.scale_units_per_pt),
+  }));
+}
+
+function scaleFor(
+  geom: SheetGeom,
+  sheetScale: number,
+  regions: readonly ScaleRegion[],
+): { scale: number; viewportId: string | null } {
+  const choice = chooseScaleRegion(sheetAnchor(geom), regions);
+  if (choice.status === "blocked") {
+    throw conflict(choice.reason);
+  }
+  if (choice.status === "region") {
+    return { scale: choice.scaleUnitsPerPt, viewportId: choice.id };
+  }
+  return { scale: sheetScale, viewportId: null };
 }
 
 function withCutouts(geom: SheetGeom, deductions: SheetGeom[]): SheetGeom {
@@ -200,9 +265,15 @@ export async function upsertSheetFeatures(
     throw conflict("That measurement does not belong to this takeoff.");
   }
   for (const feature of input.features) {
-    const { scale } = await requireMeasurableSheet(trx, input.takeoffId, feature.sheetId);
+    const { scale: sheetScale } = await requireMeasurableSheet(
+      trx,
+      input.takeoffId,
+      feature.sheetId,
+    );
+    const regions = await loadScaleRegions(trx, feature.sheetId);
     const cut = withCutouts(feature.sheetGeom, feature.kind === "area" ? feature.deductions : []);
-    const quantity = quantityFromSheetMarkup(cut, scale, feature.curves);
+    const chosen = scaleFor(cut, sheetScale, regions);
+    const quantity = quantityFromSheetMarkup(cut, chosen.scale, feature.curves);
     if (feature.kind === "area" && (quantity.value_m2 ?? 0) <= 0) {
       throw badRequest("A measurement is empty after correction.");
     }
@@ -214,11 +285,14 @@ export async function upsertSheetFeatures(
         ? cut.coordinates.slice(1).map((ring) => ({ type: "Polygon", coordinates: [ring] }))
         : [];
     const count = feature.kind === "count" ? (feature.count ?? 1) : null;
+    const depth = feature.depthOverrideIn === undefined ? null : feature.depthOverrideIn;
+    const setDepth = feature.depthOverrideIn !== undefined;
     try {
       await sql`
         insert into measurement (
           id, workspace_id, takeoff_id, takeoff_item_id, kind, geom, sheet_id, sheet_geom,
-          sheet_curves, value_m2, value_m, count, source, confidence, label, deductions, created_by
+          sheet_curves, viewport_id, depth_override_in, value_m2, value_m, count, source,
+          confidence, label, deductions, created_by
         ) values (
           ${feature.id}::uuid,
           ${input.workspaceId}::uuid,
@@ -229,6 +303,8 @@ export async function upsertSheetFeatures(
           ${feature.sheetId}::uuid,
           ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(cut)}), 0),
           ${JSON.stringify(feature.curves)}::jsonb,
+          ${chosen.viewportId}::uuid,
+          ${setDepth ? depth : null},
           ${quantity.value_m2},
           ${quantity.value_m},
           ${count},
@@ -245,6 +321,11 @@ export async function upsertSheetFeatures(
           sheet_id = excluded.sheet_id,
           sheet_geom = excluded.sheet_geom,
           sheet_curves = excluded.sheet_curves,
+          viewport_id = excluded.viewport_id,
+          depth_override_in = case
+            when ${setDepth} then excluded.depth_override_in
+            else measurement.depth_override_in
+          end,
           value_m2 = excluded.value_m2,
           value_m = excluded.value_m,
           count = excluded.count,
@@ -270,29 +351,76 @@ export async function upsertSheetFeatures(
   }
 }
 
+export async function setDepthOverride(
+  trx: Trx,
+  input: { measurementId: string; depthOverrideIn: string | null },
+): Promise<{ id: string; depth_override_in: string | null }> {
+  const existing = await sql<{ id: string; status: string }>`
+    select m.id::text as id, t.status
+    from measurement m
+    join takeoff t on t.id = m.takeoff_id
+    where m.id = ${input.measurementId}::uuid
+  `.execute(trx);
+  const row = existing.rows[0];
+  if (!row) {
+    throw notFound("That measurement was not found.");
+  }
+  if (row.status === "final") {
+    throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+  }
+  try {
+    await sql`
+      update measurement
+      set depth_override_in = ${input.depthOverrideIn}
+      where id = ${input.measurementId}::uuid
+    `.execute(trx);
+  } catch (error) {
+    const text = error instanceof Error ? error.message : "";
+    if (text.includes("measurement_depth_override_check") || text.includes("check constraint")) {
+      throw badRequest("Depth override must be greater than 0 and at most 1000 inches.");
+    }
+    if (text.includes("read-only") || text.includes("final takeoff")) {
+      throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+    }
+    throw error;
+  }
+  return { id: input.measurementId, depth_override_in: input.depthOverrideIn };
+}
+
 export async function recomputeSheetMeasurements(
   trx: Trx,
   sheetId: string,
   scaleUnitsPerPt: number,
 ): Promise<void> {
+  const regions = await loadScaleRegions(trx, sheetId);
   const rows = await sql<{
     id: string;
+    kind: MeasureKind;
     geojson: string;
     sheet_curves: unknown;
   }>`
-    select id::text as id, ST_AsGeoJSON(sheet_geom) as geojson, sheet_curves
+    select id::text as id, kind, ST_AsGeoJSON(sheet_geom) as geojson, sheet_curves
     from measurement
     where sheet_id = ${sheetId}::uuid
       and sheet_geom is not null
-      and kind <> 'count'
   `.execute(trx);
   for (const row of rows.rows) {
     const geom = asGeom(JSON.parse(row.geojson) as unknown);
+    const chosen = scaleFor(geom, scaleUnitsPerPt, regions);
+    if (row.kind === "count") {
+      await sql`
+        update measurement
+        set viewport_id = ${chosen.viewportId}::uuid
+        where id = ${row.id}::uuid
+      `.execute(trx);
+      continue;
+    }
     const curves = asCurves(row.sheet_curves);
-    const quantity = quantityFromSheetMarkup(geom, scaleUnitsPerPt, curves);
+    const quantity = quantityFromSheetMarkup(geom, chosen.scale, curves);
     await sql`
       update measurement
       set
+        viewport_id = ${chosen.viewportId}::uuid,
         value_m2 = ${quantity.value_m2},
         value_m = ${quantity.value_m},
         count = null
@@ -312,8 +440,14 @@ export async function sheetQuantities(
     value_m2: string | null;
     value_m: string | null;
     count: number | null;
+    viewport_id: string | null;
   }>`
-    select kind, value_m2::text as value_m2, value_m::text as value_m, count
+    select
+      kind,
+      value_m2::text as value_m2,
+      value_m::text as value_m,
+      count,
+      viewport_id::text as viewport_id
     from measurement
     where sheet_id = ${sheetId}::uuid
   `.execute(trx);
@@ -322,5 +456,6 @@ export async function sheetQuantities(
     value_m2: row.value_m2 === null ? null : Number(row.value_m2),
     value_m: row.value_m === null ? null : Number(row.value_m),
     count: row.count,
+    locked: row.viewport_id !== null,
   }));
 }
