@@ -26,6 +26,7 @@ import { registerEstimateRoutes } from "./estimating/routes.js";
 import type { EsignProvider } from "./proposals/esign.js";
 import type { ProposalFiles } from "./proposals/files.js";
 import { registerProposalRoutes, type ProposalContext } from "./proposals/routes.js";
+import { registerPlansetRoutes, type PlansetContext } from "./planset/routes.js";
 import { registerTakeoffRoutes } from "./takeoff/routes.js";
 
 export async function buildApp(options?: {
@@ -40,6 +41,7 @@ export async function buildApp(options?: {
     files?: ProposalFiles;
     renderPdf?: (html: string) => Promise<Buffer>;
   };
+  planset?: Pick<PlansetContext, "dispatch">;
 }) {
   const logger =
     options?.logger === true ? createLogger("api") : options?.logger ? options.logger : undefined;
@@ -112,6 +114,12 @@ export async function buildApp(options?: {
       db,
       authPool: options.database.auth,
       auth,
+    });
+    await registerPlansetRoutes(app, {
+      db,
+      authPool: options.database.auth,
+      auth,
+      dispatch: options.planset?.dispatch,
     });
     await registerEstimateRoutes(app, {
       db,

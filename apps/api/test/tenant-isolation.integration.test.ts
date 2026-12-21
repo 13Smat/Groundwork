@@ -189,6 +189,7 @@ describe("cross-tenant contract", () => {
       {},
     );
     const imagery = await insertImagery(workspaceId, takeoffId);
+    const sheetId = await insertSheet(workspaceId, takeoffId, imagery.fileId);
     if (!memberId || !roleId || !lineId) {
       throw new Error("Away workspace is missing a member, role, or line.");
     }
@@ -205,6 +206,8 @@ describe("cross-tenant contract", () => {
       recipe: idOf(recipe.body),
       proposalTemplate: idOf(template.body),
       takeoff: takeoffId,
+      file: imagery.fileId,
+      sheet: sheetId,
       measurement: imagery.measurementId,
       estimate: estimateId,
       lineItem: lineId,
@@ -265,7 +268,46 @@ describe("cross-tenant contract", () => {
        )`,
       [measurementId, workspaceId, takeoffId, itemId],
     );
-    return { sourceId, captureId, ingestId, detectionId, measurementId };
+    return {
+      sourceId,
+      captureId,
+      ingestId,
+      detectionId,
+      measurementId,
+      fileId: await fileIdFor(workspaceId),
+    };
+  }
+
+  async function fileIdFor(workspaceId: string): Promise<string> {
+    const existing = await admin.query<{ id: string }>(
+      `select id::text as id from file where workspace_id = $1 limit 1`,
+      [workspaceId],
+    );
+    if (existing.rows[0]?.id) {
+      return existing.rows[0].id;
+    }
+    const fileId = createId();
+    await admin.query(
+      `insert into file (id, workspace_id, storage_key, status) values ($1, $2, $3, 'ready')`,
+      [fileId, workspaceId, `workspaces/${workspaceId}/${fileId}`],
+    );
+    return fileId;
+  }
+
+  async function insertSheet(
+    workspaceId: string,
+    takeoffId: string,
+    fileId: string,
+  ): Promise<string> {
+    const sheetId = createId();
+    await admin.query(
+      `insert into planset_sheet (
+         id, workspace_id, takeoff_id, file_id, page_index, name,
+         width_pt, height_pt, page_kind, status
+       ) values ($1, $2, $3, $4, 0, 'Away sheet', 612, 792, 'vector', 'ready')`,
+      [sheetId, workspaceId, takeoffId, fileId],
+    );
+    return sheetId;
   }
 
   async function send(

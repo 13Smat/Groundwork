@@ -25,6 +25,7 @@ const { createDb, createPool } = await import("./db/client.js");
 const { ensureImageryIngestQueue, imageryIngestDispatch } = await import("./imagery/queue.js");
 const { enqueueProposalRender, readProposalRenderJob, registerProposalRenderWorker } =
   await import("./proposals/queue.js");
+const { enqueuePlansetProcess, registerPlansetProcessWorker } = await import("./planset/queue.js");
 const { closeProposalBrowser } = await import("./proposals/pdf.js");
 const { checkTitiler } = await import("./imagery/proxy.js");
 const { startQueue } = await import("./queue.js");
@@ -87,6 +88,7 @@ const boss = await startQueue(ownerUrl, (error) => {
 await ensureImageryIngestQueue(boss);
 const tenantDb = createDb(pool);
 await registerProposalRenderWorker(boss, tenantDb);
+await registerPlansetProcessWorker(boss, tenantDb);
 logger.info({ database: redactDatabaseUrl(ownerUrl) }, "ingest queue ready");
 
 const app = await buildApp({
@@ -96,6 +98,9 @@ const app = await buildApp({
   proposals: {
     dispatch: (message) => enqueueProposalRender(boss, message),
     readRenderJob: (jobId) => readProposalRenderJob(boss, jobId),
+  },
+  planset: {
+    dispatch: (message) => enqueuePlansetProcess(boss, message),
   },
 });
 const port = readPort(process.env.PORT);
