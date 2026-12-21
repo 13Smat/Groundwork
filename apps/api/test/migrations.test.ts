@@ -20,6 +20,7 @@ describe("migration files", () => {
       "0019_field_quantity.sql",
       "0020_planset_sheet.sql",
       "0021_sheet_measurement.sql",
+      "0022_schedule_draft.sql",
     ]);
   });
 });

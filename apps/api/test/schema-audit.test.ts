@@ -568,12 +568,25 @@ async function insertProbe(workspaceId: string): Promise<string[]> {
      values ($1, $2, $3, $4, $5, 'Probe')`,
     [createId(), workspaceId, jobId, estimateId, proposalId],
   );
+  const sheetId = createId();
   await pool.query(
     `insert into planset_sheet (
        id, workspace_id, takeoff_id, file_id, page_index, name,
        width_pt, height_pt, page_kind, status
      ) values ($1, $2, $3, $4, 0, 'Probe', 612, 792, 'vector', 'ready')`,
-    [createId(), workspaceId, takeoffId, fileId],
+    [sheetId, workspaceId, takeoffId, fileId],
+  );
+  await pool.query(
+    `insert into schedule_extraction (id, workspace_id, takeoff_id, sheet_id, outcome)
+     values ($1, $2, $3, $4, 'no_text_layer')`,
+    [createId(), workspaceId, takeoffId, sheetId],
+  );
+  await pool.query(
+    `insert into schedule_draft (
+       id, workspace_id, takeoff_id, sheet_id, row_index,
+       bbox_x, bbox_y, bbox_width, bbox_height
+     ) values ($1, $2, $3, $4, 0, 0, 0, 1, 1)`,
+    [createId(), workspaceId, takeoffId, sheetId],
   );
   await pool.query(
     `insert into imagery_source (id, workspace_id, provider, name, bands)
@@ -625,6 +638,8 @@ async function insertProbe(workspaceId: string): Promise<string[]> {
     "proposal_token",
     "work_order",
     "planset_sheet",
+    "schedule_extraction",
+    "schedule_draft",
     "imagery_ingest_job",
   ];
 }

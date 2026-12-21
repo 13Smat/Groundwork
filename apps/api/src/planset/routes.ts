@@ -38,7 +38,13 @@ import {
   requirePlansetTakeoff,
   writeSheetAudit,
 } from "./data.js";
-import { performPlansetProcess, type PlansetProcessMessage } from "./process.js";
+import { performPlansetProcess, readPlanGlyphs, type PlansetProcessMessage } from "./process.js";
+import {
+  acceptScheduleDraft,
+  dismissScheduleDraft,
+  listScheduleSheets,
+  replaceScheduleDrafts,
+} from "./schedule.js";
 
 const TENANT = ["tenant-header"] as const;
 
@@ -85,6 +91,52 @@ const sheetSchema = z.object({
   measuring_blocked: z.boolean(),
   measuring_blocked_reason: z.string().nullable(),
   thumbnail_url: z.string(),
+});
+
+const scheduleDraftSchema = z.object({
+  id: z.string(),
+  sheet_id: z.string(),
+  row_index: z.number().int(),
+  status: z.enum(["draft", "accepted", "dismissed"]),
+  ambiguous: z.boolean(),
+  review_reason: z.string().nullable(),
+  quantity: z.string().nullable(),
+  symbol: z.string().nullable(),
+  botanical_name: z.string().nullable(),
+  common_name: z.string().nullable(),
+  size_label: z.string().nullable(),
+  proposed_name: z.string().nullable(),
+  matched_takeoff_item_id: z.string().nullable(),
+  matched_catalog_item_id: z.string().nullable(),
+  match_confidence: z.number().nullable(),
+  bbox: z.object({
+    x: z.number(),
+    y: z.number(),
+    width: z.number(),
+    height: z.number(),
+  }),
+  accepted_measurement_id: z.string().nullable(),
+});
+
+const scheduleListSchema = z.object({
+  sheets: z.array(
+    z.object({
+      sheet_id: z.string(),
+      page_index: z.number().int(),
+      outcome: z.enum(["extracted", "no_text_layer", "no_table", "needs_review"]),
+      message: z.string().nullable(),
+      rows: z.array(scheduleDraftSchema),
+    }),
+  ),
+});
+
+const acceptScheduleSchema = z.object({
+  id: z.string(),
+  status: z.literal("accepted"),
+  takeoff_item_id: z.string(),
+  measurement_id: z.string(),
+  created_item: z.boolean(),
+  quantity: z.string(),
 });
 
 function forbidden(): ProblemError {
@@ -710,5 +762,154 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
       const bytes = await getObject(key, undefined, "That sheet thumbnail is not in storage.");
       return reply.type("image/png").send(bytes);
     },
+  );
+
+  app.get(
+    "/takeoffs/:id/schedules",
+    {
+      schema: {
+        tags: [...TENANT],
+        params: idParams,
+        response: { 200: scheduleListSchema },
+      },
+    },
+    async (request) =>
+      inWorkspace(request, "read", async ({ trx }) => {
+        await requirePlansetTakeoff(trx, request.params.id);
+        return { sheets: await listScheduleSheets(trx, request.params.id) };
+      }),
+  );
+
+  app.post(
+    "/takeoffs/:id/schedules/extract",
+    {
+      schema: {
+        tags: [...TENANT],
+        params: idParams,
+        body: z.object({ sheet_id: z.uuidv7().optional() }),
+        response: { 200: scheduleListSchema },
+      },
+    },
+    async (request) => {
+      const located = await inWorkspace(request, "write", async ({ trx, workspaceId, member }) => {
+        const takeoff = await requirePlansetTakeoff(trx, request.params.id);
+        if (takeoff.status === "final") {
+          throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+        }
+        if (!takeoff.planset_file_id) {
+          throw notFound("That plan set was not found.");
+        }
+        const file = await trx
+          .selectFrom("file")
+          .select(["storage_key"])
+          .where("id", "=", takeoff.planset_file_id)
+          .executeTakeFirst();
+        if (!file) {
+          throw notFound("That plan set was not found.");
+        }
+        if (request.body.sheet_id) {
+          const sheet = await trx
+            .selectFrom("planset_sheet")
+            .select(["id"])
+            .where("id", "=", request.body.sheet_id)
+            .where("takeoff_id", "=", takeoff.id)
+            .executeTakeFirst();
+          if (!sheet) {
+            throw notFound("That sheet was not found.");
+          }
+        }
+        return {
+          workspaceId,
+          takeoffId: takeoff.id,
+          actorId: member.id,
+          storageKey: file.storage_key,
+          sheetId: request.body.sheet_id,
+        };
+      });
+      const bytes = await getObject(
+        located.storageKey,
+        undefined,
+        "That plan PDF is not in storage.",
+      );
+      const pages = await readPlanGlyphs(bytes);
+      return inWorkspace(request, "write", async ({ trx }) => {
+        const takeoff = await requirePlansetTakeoff(trx, located.takeoffId);
+        if (takeoff.status === "final") {
+          throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+        }
+        const sheets = await trx
+          .selectFrom("planset_sheet")
+          .select(["id", "page_index"])
+          .where("takeoff_id", "=", located.takeoffId)
+          .execute();
+        const wanted = located.sheetId
+          ? sheets.filter((sheet) => sheet.id === located.sheetId)
+          : sheets;
+        const byPage = new Map(pages.map((page) => [page.pageIndex, page.glyphs]));
+        await replaceScheduleDrafts(trx, {
+          workspaceId: located.workspaceId,
+          takeoffId: located.takeoffId,
+          actorId: located.actorId,
+          sheets: wanted.map((sheet) => ({
+            id: sheet.id,
+            pageIndex: sheet.page_index,
+            glyphs: byPage.has(sheet.page_index) ? (byPage.get(sheet.page_index) ?? []) : null,
+          })),
+        });
+        return { sheets: await listScheduleSheets(trx, located.takeoffId) };
+      });
+    },
+  );
+
+  app.post(
+    "/schedule-drafts/:id/accept",
+    {
+      schema: {
+        tags: [...TENANT],
+        params: idParams,
+        body: z.object({
+          quantity: z.string().trim().min(1).max(40).optional(),
+          proposed_name: z.string().trim().min(1).max(200).optional(),
+          takeoff_item_id: z.uuidv7().nullable().optional(),
+        }),
+        response: { 200: acceptScheduleSchema },
+      },
+    },
+    async (request) =>
+      inWorkspace(request, "write", async ({ trx, workspaceId, member }) => {
+        const permissions = await permissionsOf(trx, member.role_id);
+        return acceptScheduleDraft(trx, {
+          draftId: request.params.id,
+          workspaceId,
+          memberId: member.id,
+          permissions,
+          ...(request.body.quantity !== undefined ? { quantity: request.body.quantity } : {}),
+          ...(request.body.proposed_name !== undefined
+            ? { proposedName: request.body.proposed_name }
+            : {}),
+          ...(request.body.takeoff_item_id !== undefined
+            ? { takeoffItemId: request.body.takeoff_item_id }
+            : {}),
+        });
+      }),
+  );
+
+  app.post(
+    "/schedule-drafts/:id/dismiss",
+    {
+      schema: {
+        tags: [...TENANT],
+        params: idParams,
+        response: { 200: z.object({ id: z.string(), status: z.literal("dismissed") }) },
+      },
+    },
+    async (request) =>
+      inWorkspace(request, "write", async ({ trx, workspaceId, member }) =>
+        dismissScheduleDraft(trx, {
+          draftId: request.params.id,
+          workspaceId,
+          memberId: member.id,
+        }),
+      ),
   );
 }

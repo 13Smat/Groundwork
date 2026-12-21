@@ -10,6 +10,8 @@ export type FixturePage = {
   rotate?: 0 | 90 | 180 | 270;
   userUnit?: number;
   text?: string[];
+  /** Absolute text positions in PDF user space. Origin is the bottom left. */
+  cells?: { x: number; y: number; text: string; size?: number }[];
   lines?: { x1: number; y1: number; x2: number; y2: number }[];
 };
 
@@ -36,14 +38,27 @@ function contentStream(page: FixturePage): string {
     parts.push("72 72 468 648 re S");
   }
   const text = page.text ?? [];
-  if (text.length > 0) {
-    parts.push("BT /F1 12 Tf 72 740 Td");
-    text.forEach((line, index) => {
-      if (index > 0) {
-        parts.push("0 -16 Td");
+  const cells = page.cells ?? [];
+  if (text.length > 0 || cells.length > 0) {
+    parts.push("BT");
+    if (text.length > 0) {
+      parts.push("/F1 12 Tf 72 740 Td");
+      text.forEach((line, index) => {
+        if (index > 0) {
+          parts.push("0 -16 Td");
+        }
+        parts.push(`(${pdfEscape(line)}) Tj`);
+      });
+    }
+    let size = -1;
+    for (const cell of cells) {
+      const font = cell.size ?? 12;
+      if (font !== size) {
+        parts.push(`/F1 ${font} Tf`);
+        size = font;
       }
-      parts.push(`(${pdfEscape(line)}) Tj`);
-    });
+      parts.push(`1 0 0 1 ${cell.x} ${cell.y} Tm (${pdfEscape(cell.text)}) Tj`);
+    }
     parts.push("ET");
   }
   return parts.join("\n");
@@ -158,6 +173,59 @@ export function mixedScalePdf(): Buffer {
     {
       kind: "vector",
       text: ["ENLARGED PLAN", "NOT TO SCALE"],
+    },
+  ]);
+}
+
+/** Synthetic plant schedule. Generated in code. Not a customer drawing. */
+export function plantSchedulePdf(): Buffer {
+  const row = (y: number, cells: readonly string[]) => [
+    { x: 72, y, text: cells[0] ?? "" },
+    { x: 140, y, text: cells[1] ?? "" },
+    { x: 220, y, text: cells[2] ?? "" },
+    { x: 360, y, text: cells[3] ?? "" },
+    { x: 490, y, text: cells[4] ?? "" },
+  ];
+  return buildPlanPdf([
+    {
+      kind: "vector",
+      lines: [],
+      cells: [
+        { x: 72, y: 700, text: "SHEET L-101" },
+        { x: 72, y: 676, text: `SCALE 1"=20'` },
+        { x: 72, y: 560, text: "PLANT SCHEDULE" },
+        { x: 72, y: 520, text: "Qty" },
+        { x: 140, y: 520, text: "Symbol" },
+        { x: 220, y: 520, text: "Botanical Name" },
+        { x: 360, y: 520, text: "Common Name" },
+        { x: 490, y: 520, text: "Size" },
+        ...row(496, ["12", "WO", "Quercus alba", "White Oak", "2.5 in cal"]),
+        ...row(472, ["8", "RM", "Acer rubrum", "Red Maple", "2 in cal"]),
+        ...row(448, ["24", "BL", "Buxus microphylla", "Boxwood", "3 gal"]),
+      ],
+    },
+  ]);
+}
+
+/** Synthetic scanned page with an image and no text operators. Not a customer drawing. */
+export function rasterSheetPdf(): Buffer {
+  return buildPlanPdf([{ kind: "raster" }]);
+}
+
+/** Two quantity columns. The extractor must flag this instead of picking one. */
+export function ambiguousSchedulePdf(): Buffer {
+  return buildPlanPdf([
+    {
+      kind: "vector",
+      lines: [],
+      cells: [
+        { x: 72, y: 500, text: "Qty" },
+        { x: 180, y: 500, text: "Quantity" },
+        { x: 320, y: 500, text: "Name" },
+        { x: 72, y: 476, text: "12" },
+        { x: 180, y: 476, text: "15" },
+        { x: 320, y: 476, text: "Shrub" },
+      ],
     },
   ]);
 }

@@ -361,6 +361,44 @@ export interface Database {
     updated_at: Generated<Date>;
     created_by: string | null;
   };
+  schedule_extraction: {
+    id: string;
+    workspace_id: string;
+    takeoff_id: string;
+    sheet_id: string;
+    outcome: string;
+    message: string | null;
+    created_at: Generated<Date>;
+    updated_at: Generated<Date>;
+    created_by: string | null;
+  };
+  schedule_draft: {
+    id: string;
+    workspace_id: string;
+    takeoff_id: string;
+    sheet_id: string;
+    row_index: number;
+    status: string;
+    ambiguous: boolean;
+    review_reason: string | null;
+    quantity: string | null;
+    symbol: string | null;
+    botanical_name: string | null;
+    common_name: string | null;
+    size_label: string | null;
+    proposed_name: string | null;
+    matched_takeoff_item_id: string | null;
+    matched_catalog_item_id: string | null;
+    match_confidence: string | null;
+    bbox_x: string;
+    bbox_y: string;
+    bbox_width: string;
+    bbox_height: string;
+    accepted_measurement_id: string | null;
+    created_at: Generated<Date>;
+    updated_at: Generated<Date>;
+    created_by: string | null;
+  };
   measurement: {
     id: string;
     workspace_id: string;
