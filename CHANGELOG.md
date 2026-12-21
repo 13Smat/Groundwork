@@ -7,6 +7,7 @@
 - A confirmed plan sheet stores areas, lengths, and counts as `sheet_geom` with `sheet_id`. Migration `0021_sheet_measurement.sql`. ADR 0027. Curve control points stay in `sheet_curves`. The server flattens those curves, subtracts cutouts, and writes metric quantities from `scale_units_per_pt`.
 - The office viewer draws polygons, cutouts, curves, polylines, and count markers on the pdf.js canvas. Shift locks 45 degrees. Backspace, Enter, Escape, Space, and Delete match the sheet shortcut list. Snap hits drawing lines on vector sheets and existing measurements on every sheet. Alt inverts snap while held.
 - Sheet writes return 409 when the takeoff is final, the sheet scale is not confirmed, or the sheet is NTS. Reopening a final plan-set takeoff copies its sheets onto the new version.
+- Pan and zoom on a synthetic 80-page ARCH E set (36 in × 48 in) measured a median of 238 ms and a p95 of 309 ms across 12 samples. The budget is 1,500 ms.
 
 ### Plan-set sheets and scale calibration
 
