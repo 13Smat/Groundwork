@@ -114,3 +114,44 @@ export function archESetPdf(pageCount = 80): Buffer {
   }
   return pdfFromPages(pages);
 }
+
+function pdfEscape(text: string): string {
+  return text.replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)");
+}
+
+/** Synthetic plant schedule. Generated in the test. Not a customer drawing. */
+export function plantSchedulePdf(): Buffer {
+  const cells: Array<[number, number, string]> = [
+    [72, 700, "SHEET L-101"],
+    [72, 676, "SCALE 1\"=20'"],
+    [72, 560, "PLANT SCHEDULE"],
+    [72, 520, "Qty"],
+    [140, 520, "Symbol"],
+    [220, 520, "Botanical Name"],
+    [360, 520, "Common Name"],
+    [490, 520, "Size"],
+    [72, 496, "12"],
+    [140, 496, "WO"],
+    [220, 496, "Quercus alba"],
+    [360, 496, "White Oak"],
+    [490, 496, "2.5 in cal"],
+    [72, 472, "8"],
+    [140, 472, "RM"],
+    [220, 472, "Acer rubrum"],
+    [360, 472, "Red Maple"],
+    [490, 472, "2 in cal"],
+    [72, 448, "24"],
+    [140, 448, "BL"],
+    [220, 448, "Buxus microphylla"],
+    [360, 448, "Boxwood"],
+    [490, 448, "3 gal"],
+  ];
+  const stream = [
+    "0 0 0 RG 1 w",
+    "72 72 468 648 re S",
+    "BT /F1 12 Tf",
+    ...cells.map(([x, y, text]) => `1 0 0 1 ${x} ${y} Tm (${pdfEscape(text)}) Tj`),
+    "ET",
+  ].join("\n");
+  return pdfFromPages([{ width: 612, height: 792, stream }]);
+}

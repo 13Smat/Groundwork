@@ -96,6 +96,7 @@ export default defineConfig({
       "/line-items": proxy,
       "/takeoffs": proxy,
       "/sheets": proxy,
+      "/schedule-drafts": proxy,
       "/measurements": proxy,
       "/detections": proxy,
       "/search": proxy,

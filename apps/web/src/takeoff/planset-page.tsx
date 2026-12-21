@@ -14,6 +14,12 @@ import { activeWorkspace, api, queryClient, type Me } from "../session";
 import { loadPdfJs, localPdfDocumentParams } from "./pdfjs-local";
 import { markupIdList, type TakeoffSearch } from "./search";
 import { ScaleBadge } from "./scale-badge";
+import {
+  ScheduleReview,
+  scheduleHighlightRect,
+  type ScheduleBBox,
+  type ScheduleSheet,
+} from "./schedule-review";
 import { SheetMarkup } from "./sheet-markup";
 import { SheetSummary } from "./sheet-summary";
 import { vectorsFromOperatorList } from "./sheet-vectors";
@@ -81,6 +87,8 @@ export function PlanSetPage({
   const [hiddenItemIds, setHiddenItemIds] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
   const items = useQuery({
     queryKey: ["takeoff-items"],
     queryFn: () => api<{ items: TakeoffItemRow[] }>("/takeoff-items"),
@@ -88,6 +96,11 @@ export function PlanSetPage({
   const summary = useQuery({
     queryKey: ["takeoff-summary", takeoffId],
     queryFn: () => api<{ items: SummaryItem[] }>(`/takeoffs/${takeoffId}/summary`),
+  });
+  const schedules = useQuery({
+    queryKey: ["plan-schedules", takeoffId],
+    queryFn: () => api<{ sheets: ScheduleSheet[] }>(`/takeoffs/${takeoffId}/schedules`),
+    enabled: (sheets.data?.sheets.length ?? 0) > 0,
   });
   const highlightIds = useMemo(() => markupIdList(search.markups), [search.markups]);
   const sourceSheets = useMemo(() => {
@@ -112,10 +125,68 @@ export function PlanSetPage({
   const requested = search.sheet ?? pickedId ?? sourceSheets[0]?.id ?? null;
   const current =
     sheets.data?.sheets.find((sheet) => sheet.id === requested) ?? sheets.data?.sheets[0] ?? null;
+  const currentSchedule =
+    schedules.data?.sheets.find((sheet) => sheet.sheet_id === current?.id) ?? null;
+
+  useEffect(() => {
+    if (sheets.data?.status === "ready") {
+      void client.invalidateQueries({ queryKey: ["plan-schedules", takeoffId] });
+    }
+  }, [sheets.data?.status, takeoffId, client]);
 
   function refreshTotals() {
     void client.invalidateQueries({ queryKey: ["planset-sheets", takeoffId] });
     void client.invalidateQueries({ queryKey: ["takeoff-summary", takeoffId] });
+  }
+
+  async function extractSchedules() {
+    setScheduleBusy(true);
+    setError("");
+    try {
+      await api(`/takeoffs/${takeoffId}/schedules/extract`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      await client.invalidateQueries({ queryKey: ["plan-schedules", takeoffId] });
+    } catch (err) {
+      setError(message(err, "Could not extract schedules."));
+    } finally {
+      setScheduleBusy(false);
+    }
+  }
+
+  async function acceptDraft(id: string, body: { quantity: string; proposed_name: string }) {
+    setScheduleBusy(true);
+    setError("");
+    try {
+      await api(`/schedule-drafts/${id}/accept`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      await client.invalidateQueries({ queryKey: ["plan-schedules", takeoffId] });
+      await client.invalidateQueries({ queryKey: ["takeoff-summary", takeoffId] });
+      await client.invalidateQueries({ queryKey: ["takeoff-items"] });
+    } catch (err) {
+      setError(message(err, "Could not accept this row."));
+      throw err instanceof Error ? err : new Error("Could not accept this row.");
+    } finally {
+      setScheduleBusy(false);
+    }
+  }
+
+  async function dismissDraft(id: string) {
+    setScheduleBusy(true);
+    setError("");
+    try {
+      await api(`/schedule-drafts/${id}/dismiss`, { method: "POST" });
+      setSelectedDraftId(null);
+      await client.invalidateQueries({ queryKey: ["plan-schedules", takeoffId] });
+    } catch (err) {
+      setError(message(err, "Could not dismiss this row."));
+      throw err instanceof Error ? err : new Error("Could not dismiss this row.");
+    } finally {
+      setScheduleBusy(false);
+    }
   }
 
   function openSheet(sheetId: string) {
@@ -277,6 +348,20 @@ export function PlanSetPage({
                 onOpen={openSheet}
                 onChanged={refreshTotals}
                 onSaved={refreshTotals}
+                scheduleBBox={
+                  currentSchedule?.rows.find((row) => row.id === selectedDraftId)?.bbox ?? null
+                }
+              />
+              <ScheduleReview
+                sheet={currentSchedule}
+                selectedId={selectedDraftId}
+                busy={scheduleBusy}
+                onSelect={setSelectedDraftId}
+                onExtract={() => {
+                  void extractSchedules();
+                }}
+                onAccept={acceptDraft}
+                onDismiss={dismissDraft}
               />
               <SheetSummary
                 items={summary.data?.items ?? []}
@@ -328,6 +413,7 @@ function SheetViewer({
   onOpen,
   onChanged,
   onSaved,
+  scheduleBBox,
 }: {
   takeoffId: string;
   sheet: Sheet;
@@ -339,6 +425,7 @@ function SheetViewer({
   onOpen: (id: string) => void;
   onChanged: () => void;
   onSaved: () => void;
+  scheduleBBox: ScheduleBBox | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pageReady, setPageReady] = useState(false);
@@ -367,6 +454,12 @@ function SheetViewer({
     scale: number;
   } | null>(null);
   const [vectors, setVectors] = useState<SnapTarget>({ vertices: [], edges: [] });
+  const scheduleBox = useMemo(() => {
+    if (!scheduleBBox || !viewport) {
+      return null;
+    }
+    return scheduleHighlightRect(scheduleBBox, (x, y) => viewport.convertToViewportPoint(x, y));
+  }, [scheduleBBox, viewport]);
 
   useEffect(() => {
     let cancelled = false;
@@ -664,6 +757,7 @@ function SheetViewer({
           highlightIds={highlightIds}
           hiddenItemIds={hiddenItemIds}
           focusToken={focusToken}
+          scheduleBox={scheduleBox}
           onSaved={onSaved}
         >
           <canvas
