@@ -1,4 +1,9 @@
-import { measuringBlockedReason, metersToFeet, SCALE_PRESETS } from "@groundwork/shared";
+import {
+  measuringBlockedReason,
+  metersToFeet,
+  SCALE_PRESETS,
+  type SnapTarget,
+} from "@groundwork/shared";
 import { Button, Dialog, DialogContent, SelectField, TextField } from "@groundwork/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
@@ -7,6 +12,9 @@ import { message } from "../crm/messages";
 import { activeWorkspace, api, queryClient, type Me } from "../session";
 import { loadPdfJs, localPdfDocumentParams } from "./pdfjs-local";
 import { ScaleBadge } from "./scale-badge";
+import { SheetMarkup } from "./sheet-markup";
+import { vectorsFromOperatorList } from "./sheet-vectors";
+import type { TakeoffItemRow } from "./types";
 
 type Sheet = {
   id: string;
@@ -25,6 +33,7 @@ type Sheet = {
   measuring_blocked: boolean;
   measuring_blocked_reason: string | null;
   thumbnail_url: string;
+  page_kind: string;
 };
 
 type SheetList = {
@@ -59,6 +68,10 @@ export function PlanSetPage({ takeoffId }: { jobId: string; takeoffId: string })
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
+  const items = useQuery({
+    queryKey: ["takeoff-items"],
+    queryFn: () => api<{ items: TakeoffItemRow[] }>("/takeoff-items"),
+  });
 
   const current =
     sheets.data?.sheets.find((sheet) => sheet.id === openId) ?? sheets.data?.sheets[0] ?? null;
@@ -165,6 +178,7 @@ export function PlanSetPage({ takeoffId }: { jobId: string; takeoffId: string })
               takeoffId={takeoffId}
               sheet={current}
               sheets={sheets.data.sheets}
+              items={items.data?.items ?? []}
               onOpen={setOpenId}
               onChanged={() =>
                 void client.invalidateQueries({ queryKey: ["planset-sheets", takeoffId] })
@@ -206,12 +220,14 @@ function SheetViewer({
   takeoffId,
   sheet,
   sheets,
+  items,
   onOpen,
   onChanged,
 }: {
   takeoffId: string;
   sheet: Sheet;
   sheets: Sheet[];
+  items: TakeoffItemRow[];
   onOpen: (id: string) => void;
   onChanged: () => void;
 }) {
@@ -229,8 +245,19 @@ function SheetViewer({
   const [nts, setNts] = useState(sheet.nts);
   const viewportRef = useRef<{
     convertToPdfPoint: (x: number, y: number) => number[];
+    convertToViewportPoint: (x: number, y: number) => number[];
+    width: number;
+    height: number;
     scale: number;
   } | null>(null);
+  const [viewport, setViewport] = useState<{
+    convertToPdfPoint: (x: number, y: number) => number[];
+    convertToViewportPoint: (x: number, y: number) => number[];
+    width: number;
+    height: number;
+    scale: number;
+  } | null>(null);
+  const [vectors, setVectors] = useState<SnapTarget>({ vertices: [], edges: [] });
 
   useEffect(() => {
     let cancelled = false;
@@ -258,6 +285,25 @@ function SheetViewer({
       }
       await page.render({ canvasContext: context, viewport }).promise;
       viewportRef.current = viewport;
+      setViewport(viewport);
+      if (sheet.page_kind === "vector") {
+        const list = await page.getOperatorList();
+        const pdfjs = await loadPdfJs();
+        setVectors(
+          vectorsFromOperatorList(list.fnArray, list.argsArray, {
+            constructPath: pdfjs.OPS.constructPath,
+            moveTo: pdfjs.OPS.moveTo,
+            lineTo: pdfjs.OPS.lineTo,
+            curveTo: pdfjs.OPS.curveTo,
+            rectangle: pdfjs.OPS.rectangle,
+            transform: pdfjs.OPS.transform,
+            save: pdfjs.OPS.save,
+            restore: pdfjs.OPS.restore,
+          }),
+        );
+      } else {
+        setVectors({ vertices: [], edges: [] });
+      }
       await doc.destroy();
       if (!cancelled) {
         setPageReady(true);
@@ -271,7 +317,7 @@ function SheetViewer({
     return () => {
       cancelled = true;
     };
-  }, [takeoffId, sheet.page_index]);
+  }, [takeoffId, sheet.page_index, sheet.page_kind, mode]);
 
   function onCanvasClick(event: MouseEvent<HTMLCanvasElement>) {
     if (mode === "idle") {
@@ -480,34 +526,45 @@ function SheetViewer({
           Not to scale
         </label>
       </div>
-      <div className="flex flex-wrap gap-2" aria-label="Measuring tools">
-        {(["Polygon", "Line", "Count"] as const).map((tool) => (
-          <Button key={tool} type="button" disabled={blocked !== null} variant="secondary">
-            {tool}
-          </Button>
-        ))}
-      </div>
       {blocked ? (
         <p role="status">{blocked}</p>
       ) : (
-        <p role="status">
-          Scale is confirmed. Drawing tools stay reserved for the next plan-set ticket.
-        </p>
+        <p role="status">Scale is confirmed. Draw areas, lengths, and counts on the sheet.</p>
       )}
       {sheet.scale_units_per_pt ? (
         <p>
           Scale is {metersToFeet(Number(sheet.scale_units_per_pt) * 72).toFixed(2)} ft per inch.
         </p>
       ) : null}
-      <div className="relative inline-block max-w-full overflow-auto border border-line">
-        <canvas
-          ref={canvasRef}
-          aria-label={`${sheet.name} drawing`}
-          className="max-w-full"
-          onClick={onCanvasClick}
-        />
-        <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />
-      </div>
+      {mode === "idle" ? (
+        <SheetMarkup
+          takeoffId={takeoffId}
+          sheetId={sheet.id}
+          scaleUnitsPerPt={sheet.scale_units_per_pt ? Number(sheet.scale_units_per_pt) : null}
+          pageKind={sheet.page_kind}
+          blocked={blocked !== null}
+          blockedReason={blocked}
+          viewport={viewport}
+          vectors={vectors}
+          items={items}
+        >
+          <canvas
+            ref={canvasRef}
+            aria-label={`${sheet.name} drawing`}
+            className="max-w-full"
+            onClick={onCanvasClick}
+          />
+        </SheetMarkup>
+      ) : (
+        <div className="relative inline-block max-w-full overflow-auto border border-line">
+          <canvas
+            ref={canvasRef}
+            aria-label={`${sheet.name} drawing`}
+            className="max-w-full"
+            onClick={onCanvasClick}
+          />
+        </div>
+      )}
       {pageReady ? <p>Sheet ready</p> : <p>Drawing the sheet.</p>}
       <Dialog
         open={dialog === "calibrate" || dialog === "check"}
