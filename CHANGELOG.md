@@ -6,6 +6,7 @@
 
 - A plan-set takeoff stores each PDF page as a `planset_sheet`. Migration `0020_planset_sheet.sql`. ADR 0026. Processing runs in our worker with pdf.js. Password-protected PDFs are rejected. The office viewer loads the PDF from our API, shows thumbnails and a scale badge, and keeps measuring blocked until the sheet scale is confirmed and the sheet is not NTS.
 - Scale can be set by two-point calibration, a title-block preset, or a text-layer suggestion. Calibration confirms the sheet. A second-dimension check stores the variance and warns above 2%. Apply-to-sheets copies scale and leaves each target unverified unless that sheet is confirmed in the same dialog. Changing a confirmed scale asks first and returns before and after totals. Drawing, totals, and estimate prefill stay in later tickets.
+- Calibration, the second-dimension check, and apply-to-sheets return 409 on a final takeoff, the same read-only rule as `PATCH /sheets/:id`.
 
 ### GitHub Issues tracking
 

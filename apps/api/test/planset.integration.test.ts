@@ -297,6 +297,84 @@ describe("plan-set sheets", () => {
     expect(nts.json().measuring_blocked_reason).toMatch(/not to scale/);
   });
 
+  it("keeps scale writes read-only on a final takeoff", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sourceId, otherId] = await insertSheets(takeoffId, 2);
+    const calibrated = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sourceId}/calibrate`,
+      headers: headers(),
+      payload: { x1: 72, y1: 200, x2: 432, y2: 200, length: 100, unit: "ft" },
+    });
+    expect(calibrated.statusCode, calibrated.body).toBe(200);
+
+    const review = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "in_review" },
+    });
+    expect(review.statusCode, review.body).toBe(200);
+    const final = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "final" },
+    });
+    expect(final.statusCode, final.body).toBe(200);
+
+    const calibrate = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sourceId}/calibrate`,
+      headers: headers(),
+      payload: {
+        x1: 72,
+        y1: 200,
+        x2: 432,
+        y2: 200,
+        length: 100,
+        unit: "ft",
+        confirm_recalc: true,
+      },
+    });
+    expect(calibrate.statusCode, calibrate.body).toBe(409);
+    expect(calibrate.json().detail).toMatch(/read-only/);
+
+    const checked = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sourceId}/scale-check`,
+      headers: headers(),
+      payload: { x1: 72, y1: 280, x2: 432, y2: 280, length: 100, unit: "ft" },
+    });
+    expect(checked.statusCode, checked.body).toBe(409);
+    expect(checked.json().detail).toMatch(/read-only/);
+
+    const applied = await requireApp().inject({
+      method: "POST",
+      url: `/takeoffs/${takeoffId}/sheets/apply-scale`,
+      headers: headers(),
+      payload: { source_sheet_id: sourceId, sheet_ids: [otherId] },
+    });
+    expect(applied.statusCode, applied.body).toBe(409);
+    expect(applied.json().detail).toMatch(/read-only/);
+
+    const source = await requireApp().inject({
+      method: "GET",
+      url: `/sheets/${sourceId}`,
+      headers: headers(),
+    });
+    expect(source.statusCode, source.body).toBe(200);
+    expect(source.json().scale_state).toBe("confirmed");
+    expect(source.json().scale_check_delta_pct).toBeNull();
+    const other = await requireApp().inject({
+      method: "GET",
+      url: `/sheets/${otherId}`,
+      headers: headers(),
+    });
+    expect(other.statusCode, other.body).toBe(200);
+    expect(other.json().scale_state).toBe("unset");
+  });
+
   it("refuses a sheet from another workspace", async () => {
     const takeoffId = await createPlansetTakeoff();
     const [sheetId] = await insertSheets(takeoffId, 1);

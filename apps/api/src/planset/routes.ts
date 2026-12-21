@@ -435,7 +435,10 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
     async (request) =>
       inWorkspace(request, "write", async ({ trx, workspaceId, member }) => {
         const sheet = await getSheet(trx, request.params.id);
-        await requirePlansetTakeoff(trx, sheet.takeoff_id);
+        const takeoff = await requirePlansetTakeoff(trx, sheet.takeoff_id);
+        if (takeoff.status === "final") {
+          throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+        }
         if (sheet.nts) {
           throw conflict("This sheet is marked not to scale.");
         }
@@ -518,6 +521,10 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
     async (request) =>
       inWorkspace(request, "write", async ({ trx, workspaceId, member }) => {
         const sheet = await getSheet(trx, request.params.id);
+        const takeoff = await requirePlansetTakeoff(trx, sheet.takeoff_id);
+        if (takeoff.status === "final") {
+          throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+        }
         if (!sheet.scale_units_per_pt) {
           throw conflict("Calibrate the sheet before checking a second dimension.");
         }
@@ -571,6 +578,9 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
     async (request) =>
       inWorkspace(request, "write", async ({ trx, workspaceId, member }) => {
         const takeoff = await requirePlansetTakeoff(trx, request.params.id);
+        if (takeoff.status === "final") {
+          throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+        }
         const source = await getSheet(trx, request.body.source_sheet_id);
         if (source.takeoff_id !== takeoff.id) {
           throw notFound("That sheet was not found.");
