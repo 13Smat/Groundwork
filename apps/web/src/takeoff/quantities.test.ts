@@ -197,6 +197,7 @@ describe("live quantities", () => {
       union_m: null,
       count: null,
       overlap_count: 0,
+      sheets: [],
       display: {
         sum_ft2: "10000",
         sum_yd2: "1111.1",

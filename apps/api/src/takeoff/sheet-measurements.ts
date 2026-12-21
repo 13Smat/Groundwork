@@ -277,14 +277,14 @@ export async function recomputeSheetMeasurements(
 ): Promise<void> {
   const rows = await sql<{
     id: string;
-    kind: MeasureKind;
     geojson: string;
     sheet_curves: unknown;
   }>`
-    select id::text as id, kind, ST_AsGeoJSON(sheet_geom) as geojson, sheet_curves
+    select id::text as id, ST_AsGeoJSON(sheet_geom) as geojson, sheet_curves
     from measurement
     where sheet_id = ${sheetId}::uuid
       and sheet_geom is not null
+      and kind <> 'count'
   `.execute(trx);
   for (const row of rows.rows) {
     const geom = asGeom(JSON.parse(row.geojson) as unknown);
@@ -295,7 +295,7 @@ export async function recomputeSheetMeasurements(
       set
         value_m2 = ${quantity.value_m2},
         value_m = ${quantity.value_m},
-        count = ${row.kind === "count" ? 1 : null}
+        count = null
       where id = ${row.id}::uuid
     `.execute(trx);
   }

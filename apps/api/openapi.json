@@ -17700,6 +17700,84 @@
                             "minimum": -9007199254740991,
                             "type": "integer"
                           },
+                          "sheets": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "count": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "display": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "sum_acres": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    },
+                                    "sum_ft": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    },
+                                    "sum_ft2": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    },
+                                    "sum_yd2": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "sum_ft2",
+                                    "sum_yd2",
+                                    "sum_acres",
+                                    "sum_ft"
+                                  ],
+                                  "type": "object"
+                                },
+                                "measurement_ids": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "page_index": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "sheet_id": {
+                                  "type": "string"
+                                },
+                                "sum_m": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "sum_m2": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "sheet_id",
+                                "name",
+                                "page_index",
+                                "sum_m2",
+                                "sum_m",
+                                "count",
+                                "measurement_ids",
+                                "display"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "sum_m": {
                             "nullable": true,
                             "type": "string"

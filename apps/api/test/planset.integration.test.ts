@@ -596,4 +596,283 @@ describe("plan-set sheets", () => {
     });
     expect(hidden.statusCode, hidden.body).toBe(404);
   });
+
+  it("recomputes stored area and length when the scale changes and keeps counts", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const area = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Recalc bed", measure_kind: "area", default_unit: "ft2" },
+    });
+    const length = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Recalc edge", measure_kind: "length", default_unit: "ft" },
+    });
+    const count = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Recalc inlet", measure_kind: "count", default_unit: "ea" },
+    });
+    expect(area.statusCode, area.body).toBe(201);
+    expect(length.statusCode, length.body).toBe(201);
+    expect(count.statusCode, count.body).toBe(201);
+    const confirmed = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { preset: "1in=20ft", confirm: true },
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+
+    const areaId = createId();
+    const lengthId = createId();
+    const countId = createId();
+    const saved = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: {
+        features: [
+          {
+            id: areaId,
+            takeoff_item_id: area.json().id,
+            kind: "area",
+            sheet_id: sheetId,
+            sheet_geom: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [0, 0],
+                  [360, 0],
+                  [360, 144],
+                  [0, 144],
+                  [0, 0],
+                ],
+              ],
+            },
+          },
+          {
+            id: lengthId,
+            takeoff_item_id: length.json().id,
+            kind: "length",
+            sheet_id: sheetId,
+            sheet_geom: {
+              type: "LineString",
+              coordinates: [
+                [0, 0],
+                [72, 0],
+              ],
+            },
+          },
+          {
+            id: countId,
+            takeoff_item_id: count.json().id,
+            kind: "count",
+            count: 4,
+            sheet_id: sheetId,
+            sheet_geom: { type: "Point", coordinates: [36, 36] },
+          },
+        ],
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const before = saved.json().features as Array<{
+      id: string;
+      properties: { value_m2: string | null; value_m: string | null; count: number | null };
+    }>;
+    const beforeArea = before.find((feature) => feature.id === areaId);
+    const beforeLength = before.find((feature) => feature.id === lengthId);
+    expect(before.find((feature) => feature.id === countId)?.properties.count).toBe(4);
+
+    const rescaled = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { preset: "1in=10ft", confirm: true, confirm_recalc: true },
+    });
+    expect(rescaled.statusCode, rescaled.body).toBe(200);
+    expect(rescaled.json().recalc.after.count).toBe(4);
+
+    const listed = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+    });
+    expect(listed.statusCode, listed.body).toBe(200);
+    const after = listed.json().features as Array<{
+      id: string;
+      properties: { value_m2: string | null; value_m: string | null; count: number | null };
+    }>;
+    const afterArea = after.find((feature) => feature.id === areaId);
+    const afterLength = after.find((feature) => feature.id === lengthId);
+    const afterCount = after.find((feature) => feature.id === countId);
+    expect(Number(afterArea?.properties.value_m2) * 4).toBeCloseTo(
+      Number(beforeArea?.properties.value_m2),
+      3,
+    );
+    expect(Number(afterLength?.properties.value_m) * 2).toBeCloseTo(
+      Number(beforeLength?.properties.value_m),
+      3,
+    );
+    expect(afterCount?.properties.count).toBe(4);
+  });
+
+  it("totals takeoff items across every sheet and hides the summary from another workspace", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const sheetIds = await insertSheets(takeoffId, 3);
+    for (const sheetId of sheetIds) {
+      const confirmed = await requireApp().inject({
+        method: "PATCH",
+        url: `/sheets/${sheetId}`,
+        headers: headers(),
+        payload: { preset: "1in=20ft", confirm: true },
+      });
+      expect(confirmed.statusCode, confirmed.body).toBe(200);
+    }
+    const area = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Cross area", measure_kind: "area", default_unit: "ft2" },
+    });
+    const length = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Cross length", measure_kind: "length", default_unit: "ft" },
+    });
+    const count = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Cross count", measure_kind: "count", default_unit: "ea" },
+    });
+    expect(area.statusCode, area.body).toBe(201);
+    expect(length.statusCode, length.body).toBe(201);
+    expect(count.statusCode, count.body).toBe(201);
+
+    const areaIds = [createId(), createId(), createId()];
+    const lengthIds = [createId(), createId(), createId()];
+    const countIds = [createId(), createId(), createId()];
+    const widths = [72, 144, 72];
+    const heights = [72, 72, 36];
+    const lengthPts = [72, 144, 36];
+    const counts = [2, 1, 3];
+    const saved = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: {
+        features: sheetIds.flatMap((sheetId, index) => {
+          const width = widths[index] ?? 72;
+          const height = heights[index] ?? 72;
+          const lengthPt = lengthPts[index] ?? 72;
+          return [
+            {
+              id: areaIds[index],
+              takeoff_item_id: area.json().id,
+              kind: "area",
+              sheet_id: sheetId,
+              sheet_geom: {
+                type: "Polygon",
+                coordinates: [
+                  [
+                    [0, 0],
+                    [width, 0],
+                    [width, height],
+                    [0, height],
+                    [0, 0],
+                  ],
+                ],
+              },
+            },
+            {
+              id: lengthIds[index],
+              takeoff_item_id: length.json().id,
+              kind: "length",
+              sheet_id: sheetId,
+              sheet_geom: {
+                type: "LineString",
+                coordinates: [
+                  [0, 0],
+                  [lengthPt, 0],
+                ],
+              },
+            },
+            {
+              id: countIds[index],
+              takeoff_item_id: count.json().id,
+              kind: "count",
+              count: counts[index],
+              sheet_id: sheetId,
+              sheet_geom: { type: "Point", coordinates: [10, 10] },
+            },
+          ];
+        }),
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+
+    const summary = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/summary`,
+      headers: headers(),
+    });
+    expect(summary.statusCode, summary.body).toBe(200);
+    const items = summary.json().items as Array<{
+      name: string;
+      count: number | null;
+      sheets: Array<{
+        name: string;
+        page_index: number;
+        count: number | null;
+        measurement_ids: string[];
+        display: { sum_ft2: string | null; sum_ft: string | null };
+      }>;
+      display: { sum_ft2: string | null; sum_ft: string | null };
+    }>;
+    const pavement = items.find((item) => item.name === "Cross area");
+    const curb = items.find((item) => item.name === "Cross length");
+    const inlet = items.find((item) => item.name === "Cross count");
+    expect(Number(pavement?.display.sum_ft2)).toBeCloseTo(1400, 0);
+    const areaSheets = pavement?.sheets.map((sheet) => Number(sheet.display.sum_ft2)) ?? [];
+    expect(areaSheets[0]).toBeCloseTo(400, 0);
+    expect(areaSheets[1]).toBeCloseTo(800, 0);
+    expect(areaSheets[2]).toBeCloseTo(200, 0);
+    expect(pavement?.sheets.map((sheet) => sheet.name)).toEqual(["Sheet 1", "Sheet 2", "Sheet 3"]);
+    expect(pavement?.sheets.map((sheet) => sheet.page_index)).toEqual([0, 1, 2]);
+    expect(pavement?.sheets.map((sheet) => sheet.measurement_ids)).toEqual([
+      [areaIds[0]].sort(),
+      [areaIds[1]].sort(),
+      [areaIds[2]].sort(),
+    ]);
+    expect(Number(curb?.display.sum_ft)).toBeCloseTo(70, 0);
+    const lengthSheets = curb?.sheets.map((sheet) => Number(sheet.display.sum_ft)) ?? [];
+    expect(lengthSheets[0]).toBeCloseTo(20, 0);
+    expect(lengthSheets[1]).toBeCloseTo(40, 0);
+    expect(lengthSheets[2]).toBeCloseTo(10, 0);
+    expect(inlet?.count).toBe(6);
+    expect(inlet?.sheets.map((sheet) => sheet.count)).toEqual([2, 1, 3]);
+    expect(inlet?.sheets.map((sheet) => sheet.measurement_ids)).toEqual(countIds.map((id) => [id]));
+
+    const other = await signUp("Summary Other");
+    const otherWorkspace = (await createWorkspace(other.cookie, "Summary Other Co")).id;
+    const hiddenSummary = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/summary`,
+      headers: headers(other.cookie, otherWorkspace),
+    });
+    expect(hiddenSummary.statusCode, hiddenSummary.body).toBe(404);
+    const hiddenSource = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(other.cookie, otherWorkspace),
+    });
+    expect(hiddenSource.statusCode, hiddenSource.body).toBe(404);
+  });
 });

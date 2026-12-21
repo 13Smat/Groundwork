@@ -45,6 +45,7 @@ type Line = {
   optional: boolean;
   updated_at: string;
   variables: Record<string, string>;
+  measurement_ids: string[];
 };
 type EstimateBody = {
   id: string;
@@ -1347,5 +1348,374 @@ describe("quantity sync and versions", () => {
       });
       expect({ url, status: hidden.statusCode, body: hidden.body }).toMatchObject({ status: 404 });
     }
+  });
+});
+
+async function createMeasureItem(
+  name: string,
+  measureKind: "area" | "length" | "count",
+  defaultUnit: string,
+): Promise<string> {
+  const response = await requireApp().inject({
+    method: "POST",
+    url: "/takeoff-items",
+    headers: headers(owner.cookie),
+    payload: { name, measure_kind: measureKind, default_unit: defaultUnit },
+  });
+  expect(response.statusCode, response.body).toBe(201);
+  return response.json().id as string;
+}
+
+async function activateMeasureRecipe(
+  name: string,
+  itemId: string,
+  inputUnit: string,
+  catalogId: string,
+  formula: string,
+  variables: Record<string, string>,
+): Promise<void> {
+  const created = await requireApp().inject({
+    method: "POST",
+    url: "/cost-recipes",
+    headers: headers(owner.cookie),
+    payload: {
+      name,
+      input_unit: inputUnit,
+      takeoff_item_id: itemId,
+      variables,
+      components: [{ catalog_item_id: catalogId, qty_formula: formula }],
+    },
+  });
+  expect(created.statusCode, created.body).toBe(201);
+  const activated = await requireApp().inject({
+    method: "PATCH",
+    url: `/cost-recipes/${created.json().id}`,
+    headers: headers(owner.cookie),
+    payload: { status: "active" },
+  });
+  expect(activated.statusCode, activated.body).toBe(200);
+}
+
+async function insertConfirmedSheets(takeoffId: string): Promise<string[]> {
+  const fileId = createId();
+  await requireAdmin().query(
+    `insert into file (id, workspace_id, storage_key, mime, status)
+     values ($1, $2, $3, 'application/pdf', 'ready')`,
+    [fileId, workspaceId, `workspaces/${workspaceId}/${fileId}`],
+  );
+  await requireAdmin().query(
+    `update takeoff set planset_file_id = $1, planset_status = 'ready' where id = $2`,
+    [fileId, takeoffId],
+  );
+  const ids: string[] = [];
+  for (let page = 0; page < 3; page += 1) {
+    const id = createId();
+    ids.push(id);
+    await requireAdmin().query(
+      `insert into planset_sheet (
+         id, workspace_id, takeoff_id, file_id, page_index, name,
+         width_pt, height_pt, page_kind, status
+       ) values ($1, $2, $3, $4, $5, $6, 612, 792, 'vector', 'ready')`,
+      [id, workspaceId, takeoffId, fileId, page, `C-${101 + page}`],
+    );
+    const confirmed = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${id}`,
+      headers: headers(owner.cookie),
+      payload: { preset: "1in=20ft", confirm: true },
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+  }
+  return ids;
+}
+
+describe("plan-set estimate prefill", () => {
+  it("prices cross-sheet quantities and applies a scale change without dropping overrides", async () => {
+    const stone = await createCatalog("Planset stone", "ft2", 100);
+    const curbStone = await createCatalog("Planset curb", "ft", 80);
+    const inletItem = await createCatalog("Planset inlet", "ea", 2500);
+    const pavementId = await createMeasureItem("Planset pavement", "area", "ft2");
+    const curbId = await createMeasureItem("Planset curb", "length", "ft");
+    const inletId = await createMeasureItem("Planset inlet", "count", "ea");
+    const mulchId = await createMeasureItem("Planset mulch", "area", "ft2");
+    await activateMeasureRecipe(
+      "Planset pavement",
+      pavementId,
+      "ft2",
+      stone.id,
+      "area_ft2 * (1+waste)",
+      { waste: "0" },
+    );
+    await activateMeasureRecipe("Planset curb", curbId, "ft", curbStone.id, "length_ft", {});
+    await activateMeasureRecipe("Planset inlet", inletId, "ea", inletItem.id, "count", {});
+
+    const job = await createJob();
+    const createdTakeoff = await requireApp().inject({
+      method: "POST",
+      url: `/jobs/${job.id}/takeoffs`,
+      headers: headers(owner.cookie),
+      payload: { kind: "planset" },
+    });
+    expect(createdTakeoff.statusCode, createdTakeoff.body).toBe(201);
+    const takeoffId = createdTakeoff.json().id as string;
+    const [sheetA, sheetB, sheetC] = await insertConfirmedSheets(takeoffId);
+    const pavementIds = [createId(), createId(), createId()];
+    const curbIds = [createId(), createId(), createId()];
+    const inletIds = [createId(), createId(), createId()];
+    const mulchIdRow = createId();
+    const areaSizes = [
+      [72, 72],
+      [144, 72],
+      [72, 36],
+    ];
+    const lengthWidths = [72, 144, 36];
+    const counts = [2, 1, 3];
+    const sheets = [sheetA, sheetB, sheetC];
+    const saved = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(owner.cookie),
+      payload: {
+        features: [
+          ...sheets.flatMap((sheetId, index) => {
+            const size = areaSizes[index] ?? [72, 72];
+            const width = size[0] ?? 72;
+            const height = size[1] ?? 72;
+            return [
+              {
+                id: pavementIds[index],
+                takeoff_item_id: pavementId,
+                kind: "area",
+                sheet_id: sheetId,
+                sheet_geom: {
+                  type: "Polygon",
+                  coordinates: [
+                    [
+                      [0, 0],
+                      [width, 0],
+                      [width, height],
+                      [0, height],
+                      [0, 0],
+                    ],
+                  ],
+                },
+              },
+              {
+                id: curbIds[index],
+                takeoff_item_id: curbId,
+                kind: "length",
+                sheet_id: sheetId,
+                sheet_geom: {
+                  type: "LineString",
+                  coordinates: [
+                    [0, 0],
+                    [lengthWidths[index] ?? 72, 0],
+                  ],
+                },
+              },
+              {
+                id: inletIds[index],
+                takeoff_item_id: inletId,
+                kind: "count",
+                count: counts[index],
+                sheet_id: sheetId,
+                sheet_geom: { type: "Point", coordinates: [12, 12] },
+              },
+            ];
+          }),
+          {
+            id: mulchIdRow,
+            takeoff_item_id: mulchId,
+            kind: "area",
+            sheet_id: sheetC,
+            sheet_geom: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [0, 0],
+                  [36, 0],
+                  [36, 36],
+                  [0, 36],
+                  [0, 0],
+                ],
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+
+    const summary = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/summary`,
+      headers: headers(owner.cookie, workspaceId, false),
+    });
+    expect(summary.statusCode, summary.body).toBe(200);
+    const summaryItems = summary.json().items as Array<{
+      takeoff_item_id: string;
+      sum_m2: string | null;
+      sum_m: string | null;
+      count: number | null;
+      sheets: unknown[];
+    }>;
+    const pavementSummary = summaryItems.find((item) => item.takeoff_item_id === pavementId);
+    const curbSummary = summaryItems.find((item) => item.takeoff_item_id === curbId);
+    const inletSummary = summaryItems.find((item) => item.takeoff_item_id === inletId);
+    const mulchSummary = summaryItems.find((item) => item.takeoff_item_id === mulchId);
+    expect(pavementSummary?.sheets).toHaveLength(3);
+    expect(curbSummary?.sheets).toHaveLength(3);
+    expect(inletSummary?.sheets).toHaveLength(3);
+    expect(mulchSummary?.sheets).toHaveLength(1);
+
+    const created = await requireApp().inject({
+      method: "POST",
+      url: `/jobs/${job.id}/estimates`,
+      headers: headers(owner.cookie),
+      payload: { from_takeoff_id: takeoffId },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const estimate = created.json() as EstimateBody;
+    const pavementLine = estimate.lines.find((line) => line.catalog_item_id === stone.id);
+    const curbLine = estimate.lines.find((line) => line.catalog_item_id === curbStone.id);
+    const inletLine = estimate.lines.find((line) => line.catalog_item_id === inletItem.id);
+    const mulchLine = estimate.lines.find((line) => line.description === "Planset mulch");
+    if (!pavementLine || !curbLine || !inletLine || !mulchLine) {
+      throw new Error("The plan-set estimate did not price every takeoff item.");
+    }
+    expect(pavementLine.input_qty).toBe(
+      takeoffQuantityForRecipe("area", pavementSummary?.sum_m2 ?? "0", "ft2"),
+    );
+    expect(curbLine.input_qty).toBe(
+      takeoffQuantityForRecipe("length", curbSummary?.sum_m ?? "0", "ft"),
+    );
+    expect(inletLine.input_qty).toBe(
+      takeoffQuantityForRecipe("count", String(inletSummary?.count ?? 0), "ea"),
+    );
+    expect([...pavementLine.measurement_ids].sort()).toEqual([...pavementIds].sort());
+    expect([...curbLine.measurement_ids].sort()).toEqual([...curbIds].sort());
+    expect([...inletLine.measurement_ids].sort()).toEqual([...inletIds].sort());
+    expect(mulchLine.flagged).toBe(true);
+    expect(mulchLine.price_cents).toBe(0);
+    expect(mulchLine.measurement_ids).toEqual([mulchIdRow]);
+    expect(mulchLine.input_qty).toBe(
+      takeoffQuantityForRecipe("area", mulchSummary?.sum_m2 ?? "0", "ft2"),
+    );
+
+    const enlarged = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(owner.cookie),
+      payload: {
+        features: [
+          {
+            id: pavementIds[0],
+            takeoff_item_id: pavementId,
+            kind: "area",
+            sheet_id: sheetA,
+            sheet_geom: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [0, 0],
+                  [144, 0],
+                  [144, 72],
+                  [0, 72],
+                  [0, 0],
+                ],
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(enlarged.statusCode, enlarged.body).toBe(200);
+    const markupDiff = await requireApp().inject({
+      method: "GET",
+      url: `/estimates/${estimate.id}/quantity-diff`,
+      headers: headers(owner.cookie, workspaceId, false),
+    });
+    expect(markupDiff.statusCode, markupDiff.body).toBe(200);
+    expect(markupDiff.json().items).toEqual([
+      expect.objectContaining({
+        change: "changed",
+        takeoff_item_id: pavementId,
+        name: "Planset pavement",
+        unit: "ft2",
+        old_qty: pavementLine.input_qty,
+      }),
+    ]);
+
+    const rescaled = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetB}`,
+      headers: headers(owner.cookie),
+      payload: { preset: "1in=10ft", confirm: true, confirm_recalc: true },
+    });
+    expect(rescaled.statusCode, rescaled.body).toBe(200);
+    const scaleDiff = await requireApp().inject({
+      method: "GET",
+      url: `/estimates/${estimate.id}/quantity-diff`,
+      headers: headers(owner.cookie, workspaceId, false),
+    });
+    expect(scaleDiff.statusCode, scaleDiff.body).toBe(200);
+    const scaleItems = scaleDiff.json().items as Array<{
+      takeoff_item_id: string;
+      change: string;
+      new_qty: string | null;
+    }>;
+    expect(scaleItems.map((item) => item.takeoff_item_id).sort()).toEqual(
+      [pavementId, curbId].sort(),
+    );
+    expect(scaleItems.every((item) => item.change === "changed")).toBe(true);
+
+    const overridden = await requireApp().inject({
+      method: "PATCH",
+      url: `/line-items/${pavementLine.id}`,
+      headers: headers(owner.cookie),
+      payload: { variables: { waste: "0.10" } },
+    });
+    expect(overridden.statusCode, overridden.body).toBe(200);
+    const withOverride = overridden.json() as EstimateBody;
+    const overriddenLine = withOverride.lines.find((line) => line.id === pavementLine.id);
+    expect(overriddenLine?.variables.waste).toBe("0.10");
+
+    const manual = await requireApp().inject({
+      method: "POST",
+      url: `/estimates/${estimate.id}/lines`,
+      headers: headers(owner.cookie),
+      payload: {
+        description: "Planset mobilization",
+        qty: "1",
+        unit: "ea",
+        unit_price_cents: 15000,
+      },
+    });
+    expect(manual.statusCode, manual.body).toBe(201);
+
+    const applied = await requireApp().inject({
+      method: "POST",
+      url: `/estimates/${estimate.id}/apply-quantities`,
+      headers: headers(owner.cookie),
+      payload: {},
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const synced = applied.json() as EstimateBody;
+    const syncedPavement = synced.lines.find((line) => line.id === pavementLine.id);
+    const syncedCurb = synced.lines.find((line) => line.catalog_item_id === curbStone.id);
+    const syncedInlet = synced.lines.find((line) => line.id === inletLine.id);
+    const syncedMulch = synced.lines.find((line) => line.id === mulchLine.id);
+    const mobilization = synced.lines.find((line) => line.description === "Planset mobilization");
+    const pavementNext = scaleItems.find((item) => item.takeoff_item_id === pavementId);
+    const curbNext = scaleItems.find((item) => item.takeoff_item_id === curbId);
+    expect(syncedPavement?.input_qty).toBe(pavementNext?.new_qty);
+    expect(syncedPavement?.variables.waste).toBe("0.10");
+    expect(syncedCurb?.input_qty).toBe(curbNext?.new_qty);
+    expect(syncedInlet?.input_qty).toBe(inletLine.input_qty);
+    expect(syncedInlet?.updated_at).toBe(inletLine.updated_at);
+    expect(syncedMulch?.input_qty).toBe(mulchLine.input_qty);
+    expect(syncedMulch?.flagged).toBe(true);
+    expect(mobilization?.price_cents).toBe(15000);
+    expect(mobilization?.measurement_ids).toEqual([]);
   });
 });
