@@ -40,7 +40,7 @@ function pdfjsAssets(): Plugin {
       server.middlewares.use("/pdfjs", (req, res, next) => {
         const rel = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
         const file = path.normalize(path.join(root, rel));
-        if (!file.startsWith(root) || !existsSync(file)) {
+        if ((file !== root && !file.startsWith(root + path.sep)) || !existsSync(file)) {
           next();
           return;
         }
