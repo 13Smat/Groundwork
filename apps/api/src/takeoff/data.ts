@@ -76,6 +76,22 @@ export type MeasurementOverlap = {
   measurement_ids: [string, string];
 };
 
+export type SummarySheet = {
+  sheet_id: string;
+  name: string;
+  page_index: number;
+  sum_m2: string | null;
+  sum_m: string | null;
+  count: number | null;
+  measurement_ids: string[];
+  display: {
+    sum_ft2: string | null;
+    sum_yd2: string | null;
+    sum_acres: string | null;
+    sum_ft: string | null;
+  };
+};
+
 export type SummaryItem = {
   takeoff_item_id: string;
   name: string;
@@ -86,6 +102,7 @@ export type SummaryItem = {
   union_m: string | null;
   count: number | null;
   overlap_count: number;
+  sheets: SummarySheet[];
   display: {
     sum_ft2: string | null;
     sum_yd2: string | null;
@@ -1057,6 +1074,81 @@ type SummaryRow = {
   count: number | null;
 };
 
+type SheetSummaryRow = {
+  takeoff_item_id: string;
+  sheet_id: string;
+  name: string;
+  page_index: number;
+  sum_m2: string | null;
+  sum_m: string | null;
+  count: number | null;
+  measurement_ids: unknown;
+};
+
+function textList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item)).filter((item) => item.length > 0);
+  }
+  if (typeof value !== "string") {
+    return [];
+  }
+  const trimmed = value.trim();
+  if (trimmed === "" || trimmed === "{}") {
+    return [];
+  }
+  const body = trimmed.startsWith("{") ? trimmed.slice(1, -1) : trimmed;
+  if (body === "") {
+    return [];
+  }
+  return body
+    .split(",")
+    .map((part) => part.trim().replaceAll('"', ""))
+    .filter((part) => part.length > 0);
+}
+
+async function sheetBreakdown(trx: Trx, takeoffId: string): Promise<Map<string, SummarySheet[]>> {
+  const result = await sql<SheetSummaryRow>`
+    select
+      ti.id::text as takeoff_item_id,
+      s.id::text as sheet_id,
+      s.name,
+      s.page_index,
+      case when ti.measure_kind = 'area' then sum(m.value_m2)::text else null end as sum_m2,
+      case when ti.measure_kind = 'length' then sum(m.value_m)::text else null end as sum_m,
+      case when ti.measure_kind = 'count' then sum(m.count)::int else null end as count,
+      array_agg(m.id::text order by m.id) as measurement_ids
+    from measurement m
+    join takeoff_item ti on ti.id = m.takeoff_item_id
+    join planset_sheet s on s.id = m.sheet_id
+    where m.takeoff_id = ${takeoffId}::uuid
+      and m.sheet_id is not null
+    group by ti.id, ti.measure_kind, s.id, s.name, s.page_index
+    order by s.page_index, s.id
+  `.execute(trx);
+  const byItem = new Map<string, SummarySheet[]>();
+  for (const row of result.rows) {
+    const sheet: SummarySheet = {
+      sheet_id: row.sheet_id,
+      name: row.name,
+      page_index: Number(row.page_index),
+      sum_m2: row.sum_m2,
+      sum_m: row.sum_m,
+      count: row.count,
+      measurement_ids: textList(row.measurement_ids),
+      display: {
+        sum_ft2: displayOrNull(row.sum_m2, "ft2"),
+        sum_yd2: displayOrNull(row.sum_m2, "yd2"),
+        sum_acres: displayOrNull(row.sum_m2, "acre"),
+        sum_ft: displayOrNull(row.sum_m, "ft"),
+      },
+    };
+    const list = byItem.get(row.takeoff_item_id) ?? [];
+    list.push(sheet);
+    byItem.set(row.takeoff_item_id, list);
+  }
+  return byItem;
+}
+
 export async function summarize(trx: Trx, takeoffId: string): Promise<SummaryItem[]> {
   const result = await sql<SummaryRow>`
     select
@@ -1091,6 +1183,7 @@ export async function summarize(trx: Trx, takeoffId: string): Promise<SummaryIte
   for (const overlap of overlaps) {
     overlapCount.set(overlap.takeoff_item_id, (overlapCount.get(overlap.takeoff_item_id) ?? 0) + 1);
   }
+  const sheets = await sheetBreakdown(trx, takeoffId);
   return result.rows.map((row) => ({
     takeoff_item_id: row.takeoff_item_id,
     name: row.name,
@@ -1101,6 +1194,7 @@ export async function summarize(trx: Trx, takeoffId: string): Promise<SummaryIte
     union_m: row.union_m,
     count: row.count,
     overlap_count: overlapCount.get(row.takeoff_item_id) ?? 0,
+    sheets: sheets.get(row.takeoff_item_id) ?? [],
     display: {
       sum_ft2: displayOrNull(row.sum_m2, "ft2"),
       sum_yd2: displayOrNull(row.sum_m2, "yd2"),

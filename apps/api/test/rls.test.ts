@@ -1103,11 +1103,21 @@ async function insertFixtures(workspaceA: string, workspaceB: string): Promise<F
   await pool.query(
     `insert into line_item (
        id, workspace_id, estimate_id, description, qty, unit,
-       unit_cost_cents, unit_price_cents, cost_cents, price_cents, source
+       unit_cost_cents, unit_price_cents, cost_cents, price_cents, source,
+       measurement_ids
      ) values
-       ($1, $2, $3, 'A', 1, 'ea', 0, 0, 0, 0, 'manual'),
-       ($4, $5, $6, 'B', 1, 'ea', 0, 0, 0, 0, 'manual')`,
-    [ids.line_item.a, workspaceA, ids.estimate.a, ids.line_item.b, workspaceB, ids.estimate.b],
+       ($1, $2, $3, 'A', 1, 'ea', 0, 0, 0, 0, 'manual', array[$7::uuid]),
+       ($4, $5, $6, 'B', 1, 'ea', 0, 0, 0, 0, 'manual', array[$8::uuid])`,
+    [
+      ids.line_item.a,
+      workspaceA,
+      ids.estimate.a,
+      ids.line_item.b,
+      workspaceB,
+      ids.estimate.b,
+      ids.sheetMeasurement.a,
+      ids.sheetMeasurement.b,
+    ],
   );
   await pool.query(
     `insert into detection_run (
@@ -1386,6 +1396,19 @@ describe("takeoff row level security", () => {
         "select id::text as id from measurement where id = any($1::uuid[]) order by id",
         [[ids.sheetMeasurement.a, ids.sheetMeasurement.b]],
       );
+      const sources = await app.query<{ id: string }>(
+        `select m.id::text as id
+         from line_item li
+         join measurement m on m.id = any(li.measurement_ids)
+         order by m.id`,
+      );
+      const sheetTotals = await app.query<{ sheet_id: string }>(
+        `select s.id::text as sheet_id
+         from measurement m
+         join planset_sheet s on s.id = m.sheet_id
+         group by s.id
+         order by s.id`,
+      );
       await expect(
         app.query(
           `insert into takeoff (
@@ -1399,6 +1422,8 @@ describe("takeoff row level security", () => {
       expect(takeoffs.rows.map((row) => row.id)).toEqual([ids.takeoff.a]);
       expect(measurements.rows.map((row) => row.id)).toEqual([ids.measurement.a]);
       expect(sheetMeasurements.rows.map((row) => row.id)).toEqual([ids.sheetMeasurement.a]);
+      expect(sources.rows.map((row) => row.id)).toEqual([ids.sheetMeasurement.a]);
+      expect(sheetTotals.rows.map((row) => row.sheet_id)).toEqual([ids.planset_sheet.a]);
       await expect(auth.query("select id from takeoff")).rejects.toThrow(/permission denied/i);
       await expect(auth.query("select id from measurement")).rejects.toThrow(/permission denied/i);
     } finally {

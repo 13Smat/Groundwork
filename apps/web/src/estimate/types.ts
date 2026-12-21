@@ -23,6 +23,7 @@ export type EstimateLine = {
   flagged: boolean;
   optional: boolean;
   sort: number;
+  measurement_ids: string[];
 };
 
 export type Estimate = {

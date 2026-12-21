@@ -75,6 +75,26 @@ export function calibrationSheetPdf(): Buffer {
   return Buffer.from(body, "binary");
 }
 
+/** Synthetic multi-page plan. Each label is drawn as text, for example `SHEET C-101`. Not a customer drawing. */
+export function namedSheetPdf(labels: readonly string[]): Buffer {
+  return pdfFromPages(
+    labels.map((label) => ({
+      width: 612,
+      height: 792,
+      stream: [
+        "0 0 0 RG 1 w",
+        "72 200 m 432 200 l S",
+        "72 72 468 648 re S",
+        "BT /F1 12 Tf 72 740 Td",
+        `(${label}) Tj`,
+        "0 -16 Td",
+        `(SCALE 1"=20') Tj`,
+        "ET",
+      ].join("\n"),
+    })),
+  );
+}
+
 /** 80 ARCH E pages (36 in x 48 in). Synthetic. Not a customer drawing. */
 export function archESetPdf(pageCount = 80): Buffer {
   const pages = [];

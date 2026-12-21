@@ -25,6 +25,7 @@ function line(overrides: Partial<EstimateLine>): EstimateLine {
     flagged: false,
     optional: false,
     sort: 0,
+    measurement_ids: [],
     ...overrides,
   };
 }
@@ -45,5 +46,25 @@ describe("estimate group heading", () => {
     expect(heading.textContent).toContain("1234.5679 ft2");
     expect(heading.textContent).not.toContain("1234.56789");
     expect(screen.getByText("10.0000")).toBeTruthy();
+  });
+
+  it("links show source to the measurements behind the line", () => {
+    render(
+      <LineTable
+        lines={[
+          line({ measurement_ids: ["m-1", "m-2"] }),
+          line({ id: "manual", source: "manual", measurement_ids: [] }),
+        ]}
+        currency="USD"
+        showCost={false}
+        editable={false}
+        source={{ jobId: "job-1", takeoffId: "takeoff-1" }}
+        onOverride={vi.fn()}
+        onOptional={vi.fn()}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Show source" });
+    expect(link.getAttribute("href")).toBe("/jobs/job-1/takeoffs/takeoff-1?markups=m-1%2Cm-2");
+    expect(screen.getAllByRole("link", { name: "Show source" })).toHaveLength(1);
   });
 });

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Plan-set cross-sheet totals and estimate source
+
+- `GET /takeoffs/:id/summary` includes a per-sheet breakdown for each takeoff item: subtotal, unit, sheet name, and the measurement ids. Aerial and field items send an empty `sheets` array. The field is optional in OpenAPI so `info.version` stays `0.0.0`. ADR 0028.
+- The plan-set page shows those totals. Choosing a row or a sheet subtotal opens that sheet and zooms to the markups. A checkbox hides the item on the sheet. Totals refetch after a save or a scale change.
+- `POST /jobs/:id/estimates` with `from_takeoff_id` prices a plan-set takeoff from the sheet measurements. A takeoff item with no recipe stays flagged. Quantity diff and apply follow a markup edit or a scale change. Overrides and manual lines stay.
+- Show source on an estimate line opens the plan set with that line's markups highlighted. A line that spans sheets lists those sheets.
+- Changing a confirmed scale recomputes area and length and leaves `count` alone, including a count greater than 1. Polygon overlays use an even-odd fill so a cutout punches out. Space does not start a pan when the key event target is an input, select, textarea, or button.
+
 ### Plan-set sheet markup
 
 - A confirmed plan sheet stores areas, lengths, and counts as `sheet_geom` with `sheet_id`. Migration `0021_sheet_measurement.sql`. ADR 0027. Curve control points stay in `sheet_curves`. The server flattens those curves, subtracts cutouts, and writes metric quantities from `scale_units_per_pt`.
@@ -12,7 +20,7 @@
 ### Plan-set sheets and scale calibration
 
 - A plan-set takeoff stores each PDF page as a `planset_sheet`. Migration `0020_planset_sheet.sql`. ADR 0026. Processing runs in our worker with pdf.js. Password-protected PDFs are rejected. The office viewer loads the PDF from our API, shows thumbnails and a scale badge, and keeps measuring blocked until the sheet scale is confirmed and the sheet is not NTS.
-- Scale can be set by two-point calibration, a title-block preset, or a text-layer suggestion. Calibration confirms the sheet. A second-dimension check stores the variance and warns above 2%. Apply-to-sheets copies scale and leaves each target unverified unless that sheet is confirmed in the same dialog. Changing a confirmed scale asks first and returns before and after totals. Drawing landed in the sheet markup slice. Cross-sheet totals and estimate prefill stay in later tickets.
+- Scale can be set by two-point calibration, a title-block preset, or a text-layer suggestion. Calibration confirms the sheet. A second-dimension check stores the variance and warns above 2%. Apply-to-sheets copies scale and leaves each target unverified unless that sheet is confirmed in the same dialog. Changing a confirmed scale asks first and returns before and after totals. Drawing landed in the sheet markup slice. Cross-sheet totals and estimate prefill landed in the following slice.
 - Calibration, the second-dimension check, and apply-to-sheets return 409 on a final takeoff, the same read-only rule as `PATCH /sheets/:id`.
 
 ### GitHub Issues tracking

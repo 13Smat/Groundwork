@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 
 import { formatCents } from "../crm/format";
 import { groupLines, overrideMap, variableKeys } from "./group";
+import { takeoffSourceHref } from "./source";
 import type { EstimateLine } from "./types";
 
 export function shownQuantity(value: string): string {
@@ -24,6 +25,7 @@ export function LineTable({
   editable,
   onOverride,
   onOptional,
+  source = null,
 }: {
   lines: readonly EstimateLine[];
   currency: string;
@@ -31,6 +33,7 @@ export function LineTable({
   editable: boolean;
   onOverride: (line: EstimateLine, variables: Record<string, string>) => Promise<boolean | void>;
   onOptional: (line: EstimateLine, optional: boolean) => Promise<boolean | void>;
+  source?: { jobId: string; takeoffId: string } | null;
 }) {
   const groups = groupLines(lines);
   const columns = 6 + (showCost ? 2 : 0);
@@ -78,6 +81,7 @@ export function LineTable({
                 editable={editable}
                 onOverride={onOverride}
                 onOptional={onOptional}
+                source={source}
               />
             ))}
           </tbody>
@@ -94,6 +98,7 @@ function LineRow({
   editable,
   onOverride,
   onOptional,
+  source,
 }: {
   line: EstimateLine;
   currency: string;
@@ -101,6 +106,7 @@ function LineRow({
   editable: boolean;
   onOverride: (line: EstimateLine, variables: Record<string, string>) => Promise<boolean | void>;
   onOptional: (line: EstimateLine, optional: boolean) => Promise<boolean | void>;
+  source: { jobId: string; takeoffId: string } | null;
 }) {
   const keys = line.source === "recipe" ? variableKeys(line) : [];
   return (
@@ -142,6 +148,13 @@ function LineRow({
         <span className="rounded-md px-2 py-1 ring-1 ring-line">
           {line.source === "recipe" ? "Recipe" : "Manual"}
         </span>
+        {source && line.measurement_ids.length > 0 ? (
+          <Button asChild variant="secondary" className="mt-2">
+            <a href={takeoffSourceHref(source.jobId, source.takeoffId, line.measurement_ids)}>
+              Show source
+            </a>
+          </Button>
+        ) : null}
       </td>
       <td className="py-3">
         <OptionalToggle line={line} editable={editable} onOptional={onOptional} />

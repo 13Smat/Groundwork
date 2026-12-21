@@ -74,6 +74,22 @@ export type MeasurementCollection = {
   overlaps: { takeoff_item_id: string; measurement_ids: [string, string] }[];
 };
 
+export type SummarySheet = {
+  sheet_id: string;
+  name: string;
+  page_index: number;
+  sum_m2: string | null;
+  sum_m: string | null;
+  count: number | null;
+  measurement_ids: string[];
+  display: {
+    sum_ft2: string | null;
+    sum_yd2: string | null;
+    sum_acres: string | null;
+    sum_ft: string | null;
+  };
+};
+
 export type SummaryItem = {
   takeoff_item_id: string;
   name: string;
@@ -84,6 +100,7 @@ export type SummaryItem = {
   union_m: string | null;
   count: number | null;
   overlap_count: number;
+  sheets: SummarySheet[];
   display: {
     sum_ft2: string | null;
     sum_yd2: string | null;

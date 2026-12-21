@@ -224,6 +224,22 @@ function storedFieldQuantity(
   };
 }
 
+const summarySheetSchema = z.object({
+  sheet_id: z.string(),
+  name: z.string(),
+  page_index: z.number().int(),
+  sum_m2: z.string().nullable(),
+  sum_m: z.string().nullable(),
+  count: z.number().int().nullable(),
+  measurement_ids: z.array(z.string()),
+  display: z.object({
+    sum_ft2: z.string().nullable(),
+    sum_yd2: z.string().nullable(),
+    sum_acres: z.string().nullable(),
+    sum_ft: z.string().nullable(),
+  }),
+});
+
 const summarySchema = z.object({
   items: z.array(
     z.object({
@@ -236,6 +252,9 @@ const summarySchema = z.object({
       union_m: z.string().nullable(),
       count: z.number().int().nullable(),
       overlap_count: z.number().int(),
+      // Optional in the document so adding the breakdown is not a required-field break.
+      // The handler always sends the array. Aerial and field items send [].
+      sheets: z.array(summarySheetSchema).optional(),
       display: z.object({
         sum_ft2: z.string().nullable(),
         sum_yd2: z.string().nullable(),

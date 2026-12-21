@@ -32,6 +32,7 @@ import {
   toLoadFeatures,
 } from "./quantities";
 import { DIRECT_FEATURE_LIMIT } from "./render-budget";
+import type { TakeoffSearch } from "./search";
 import { useAssist } from "./use-assist";
 import type {
   CommitFeature,
@@ -47,9 +48,11 @@ import type {
 export default function TakeoffEditorPage({
   jobId,
   takeoffId,
+  search = {},
 }: {
   jobId: string;
   takeoffId: string;
+  search?: TakeoffSearch;
 }) {
   const { workspaceId, aiAssist } = useWorkspace();
   const client = useQueryClient();
@@ -591,7 +594,7 @@ export default function TakeoffEditorPage({
     );
   }
   if (takeoff.data.kind === "planset") {
-    return <PlanSetPage jobId={jobId} takeoffId={takeoffId} />;
+    return <PlanSetPage jobId={jobId} takeoffId={takeoffId} search={search} />;
   }
   if (items.isLoading || measurements.isLoading) {
     return <p>Loading the takeoff editor.</p>;
