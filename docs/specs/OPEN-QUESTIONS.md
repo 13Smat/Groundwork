@@ -235,3 +235,7 @@ Spec 01 requires exactly one of `geom` and `sheet_geom`. ADR 0025 stores a typed
 ## Parcel search radius, PNG imagery pixels, and the feature-tile budget
 
 Spec 04 asks for parcels in the current view and a PNG site map that includes the imagery. [ADR 0017](../adr/0017-takeoff-tools-export.md) returns `parcel_cache` rows that intersect the bbox and lie within 2 km of the location point, capped at 50. The PNG is a schematic of the measurement outlines. The provider, capture date, GSD, and attribution are drawn and stored in PNG text. It does not composite COG pixels: the database CI job has no imagery store, and the export must not call a paid tile service. A photo site map for proposals is still open. Feature tiles are GeoJSON, 500 features, and 30 requests per 10 seconds per workspace per API process. The spec files were not edited.
+
+## Text-layer schedule extraction and spec 12
+
+Spec 12 lists plant-schedule extraction as later work and pairs the text layer with OCR. Issue #38 asks for the text-layer half now. [ADR 0029](../adr/0029-schedule-text-extraction.md) stores draft rows from pdf.js text positions and inserts a geometry-less count only when the estimator accepts a row. A page with no text layer reports `no text layer`. Ambiguous headers store no guessed rows. OCR, viewports, per-measurement depth, and marked-up sheet or CSV export stay out of this slice. The spec files were not edited.
