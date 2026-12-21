@@ -26,6 +26,7 @@ const BROWSER = {
   host: "127.0.0.1:5173",
 };
 const RATES = { overheadPct: "0.00", markupPct: "0.00", taxRate: "0.0000" };
+const HELENE = "018f5a00-0000-7000-8000-000000000101";
 const RECIPE_VARIABLES = { depth_in: "2", density: "145", waste: "0.05", tack_rate: "0.1" };
 
 type Session = { cookie: string; email: string };
@@ -107,7 +108,7 @@ beforeAll(async () => {
   recipeId = recipe.id;
   components = recipe.components;
   const job = await createJob();
-  takeoffId = await createPlanset(job.id);
+  takeoffId = await createAerial(job);
   const saved = await putArea(takeoffId, surfaceId);
   measurementId = saved.id;
   valueM2 = saved.valueM2;
@@ -175,7 +176,10 @@ async function createWorkspace(cookie: string, name: string): Promise<{ id: stri
   return response.json();
 }
 
-async function createJob(cookie = owner.cookie, workspace = workspaceId): Promise<{ id: string }> {
+async function createJob(
+  cookie = owner.cookie,
+  workspace = workspaceId,
+): Promise<{ id: string; location_id: string }> {
   const response = await requireApp().inject({
     method: "POST",
     url: "/jobs",
@@ -253,12 +257,16 @@ async function createRecipe(): Promise<{ id: string; components: Component[] }> 
   return { id: body.id, components: body.components };
 }
 
-async function createPlanset(jobId: string): Promise<string> {
+async function createAerial(job: { id: string; location_id: string }): Promise<string> {
   const response = await requireApp().inject({
     method: "POST",
-    url: `/jobs/${jobId}/takeoffs`,
+    url: `/jobs/${job.id}/takeoffs`,
     headers: headers(owner.cookie),
-    payload: { kind: "planset" },
+    payload: {
+      kind: "aerial",
+      location_id: job.location_id,
+      imagery_capture_id: HELENE,
+    },
   });
   expect(response.statusCode, response.body).toBe(201);
   return response.json().id as string;
@@ -697,7 +705,7 @@ describe("estimating", () => {
   it("returns 409 when a flagged line would become ready", async () => {
     const job = await createJob();
     const bare = await createTakeoffItem("Bare dirt");
-    const takeoff = await createPlanset(job.id);
+    const takeoff = await createAerial(job);
     await putArea(takeoff, bare);
     const estimate = await requireApp().inject({
       method: "POST",
@@ -939,7 +947,7 @@ describe("quantity sync and versions", () => {
     await activateRecipe("Sync surface", surface, stone.id, "area_yd2 * depth_in");
     await activateRecipe("Sync sidewalk", sidewalk, walk.id, "area_yd2");
     const job = await createJob();
-    const takeoff = await createPlanset(job.id);
+    const takeoff = await createAerial(job);
     const saved = await saveAreas(takeoff, [
       { itemId: surface, widthM: 12, heightM: 12, originLat: 35.7 },
       { itemId: sidewalk, widthM: 4, heightM: 10, originLat: 35.701 },
@@ -1084,7 +1092,7 @@ describe("quantity sync and versions", () => {
     const pad = await createTakeoffItem("Lineage pad");
     await activateRecipe("Lineage pad", pad, mix.id, "area_yd2");
     const job = await createJob();
-    let takeoff = await createPlanset(job.id);
+    let takeoff = await createAerial(job);
     await saveAreas(takeoff, [{ itemId: pad, widthM: 8, heightM: 8, originLat: 35.71 }]);
     const original = await measurementSum(takeoff, pad);
     const created = await requireApp().inject({

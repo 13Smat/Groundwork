@@ -1,3 +1,42 @@
+function pdfFromPages(pages: { width: number; height: number; stream: string }[]): Buffer {
+  const objects: string[] = [];
+  const add = (body: string): number => {
+    objects.push(body);
+    return objects.length;
+  };
+  const catalogId = add("CATALOG");
+  const pagesId = add("PAGES");
+  const fontId = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  const pageIds: number[] = [];
+  for (const page of pages) {
+    const contentId = add(
+      `<< /Length ${Buffer.byteLength(page.stream, "binary")} >>\nstream\n${page.stream}\nendstream`,
+    );
+    pageIds.push(
+      add(
+        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${page.width} ${page.height}] /Contents ${contentId} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> >>`,
+      ),
+    );
+  }
+  objects[catalogId - 1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[pagesId - 1] =
+    `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
+  let body = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(body, "binary"));
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(body, "binary");
+  body += `xref\n0 ${objects.length + 1}\n`;
+  body += "0000000000 65535 f \n";
+  for (let i = 1; i <= objects.length; i += 1) {
+    body += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, "binary");
+}
+
 /** Synthetic one-page plan PDF. Generated in the test. Not a customer drawing. */
 export function calibrationSheetPdf(): Buffer {
   const stream = [
@@ -34,4 +73,24 @@ export function calibrationSheetPdf(): Buffer {
   }
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(body, "binary");
+}
+
+/** 80 ARCH E pages (36 in x 48 in). Synthetic. Not a customer drawing. */
+export function archESetPdf(pageCount = 80): Buffer {
+  const pages = [];
+  for (let i = 0; i < pageCount; i += 1) {
+    pages.push({
+      width: 2592,
+      height: 3456,
+      stream: [
+        "0 0 0 RG 1 w",
+        "72 200 m 432 200 l S",
+        "72 72 2448 3312 re S",
+        "BT /F1 24 Tf 72 3380 Td",
+        `(ARCH E SHEET ${i + 1}) Tj`,
+        "ET",
+      ].join("\n"),
+    });
+  }
+  return pdfFromPages(pages);
 }
