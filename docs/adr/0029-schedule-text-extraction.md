@@ -21,7 +21,7 @@ Nothing from a schedule should enter `measurement` or an estimate until an estim
 - A page with no text items is `no_text_layer` and the message is `no text layer`. No OCR and no outbound call.
 - A header with two quantity columns, overlapping header boxes, or a rotated header glyph is `needs_review` and stores no rows. A row that is missing a name, missing a quantity, or not a whole count stays visible and is flagged.
 - Name matching is exact after lowercasing and stripping non-alphanumeric characters. One count takeoff item matches. Any other collision is flagged and does not attach. A catalog hit is recorded and does not create a recipe.
-- Accepting a draft inserts a `count` measurement with `geom`, `sheet_id`, and `sheet_geom` all null and `source` `manual`. The draft keeps the sheet id and the box so the sheet can still highlight the source row. Re-extract replaces drafts and keeps accepted rows.
+- Accepting a draft locks the row and inserts one `count` measurement with `geom`, `sheet_id`, and `sheet_geom` all null and `source` `manual`. A second accept of the same row returns 409 and does not insert another count. The draft keeps the sheet id and the source box. Re-extract, reopen, and reprocess match that box, so an edited name or quantity and a dismissed row are not extracted again. Reopening a final takeoff copies the schedule extraction and draft rows onto the new version.
 - Creating a takeoff item on accept requires `catalog.manage`. The new item is a count with unit `ea`.
 
 ## Alternatives

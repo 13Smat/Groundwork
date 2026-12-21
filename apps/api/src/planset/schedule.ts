@@ -4,7 +4,6 @@ import {
   extractScheduleTables,
   hasPermission,
   matchScheduleNames,
-  normalizeItemName,
   type ScheduleExtraction,
   type ScheduleRow,
   type TextGlyph,
@@ -185,15 +184,15 @@ export async function replaceScheduleDrafts(
             rows: [] as ScheduleRow[],
           }
         : extractScheduleTables(sheet.glyphs);
-    const accepted = await trx
+    const settled = await trx
       .selectFrom("schedule_draft")
-      .select(["proposed_name", "quantity", "bbox_y"])
+      .select(["bbox_x", "bbox_y", "bbox_width", "bbox_height"])
       .where("sheet_id", "=", sheet.id)
-      .where("status", "=", "accepted")
+      .where("status", "in", ["accepted", "dismissed"])
       .execute();
     const kept: { ambiguous: boolean }[] = [];
     for (const row of extracted.rows) {
-      if (duplicatesAccepted(accepted, row)) {
+      if (matchesSettledRow(settled, row)) {
         continue;
       }
       const labels = [row.commonName, row.botanicalName, row.proposedName].filter(
@@ -283,6 +282,7 @@ export async function acceptScheduleDraft(
     .selectFrom("schedule_draft")
     .selectAll()
     .where("id", "=", input.draftId)
+    .forUpdate()
     .executeTakeFirst();
   if (!draft) {
     throw notFound("That schedule row was not found.");
@@ -365,6 +365,20 @@ export async function acceptScheduleDraft(
     created = true;
     label = typedName;
   }
+  const claimed = await trx
+    .updateTable("schedule_draft")
+    .set({
+      status: "accepted",
+      quantity: count.toFixed(4),
+      proposed_name: typedName || draft.proposed_name,
+      matched_takeoff_item_id: itemId,
+    })
+    .where("id", "=", draft.id)
+    .where("status", "=", "draft")
+    .executeTakeFirst();
+  if (Number(claimed.numUpdatedRows) === 0) {
+    throw conflict("That schedule row was already accepted.");
+  }
   const measurementId = createId();
   try {
     await sql`
@@ -394,14 +408,9 @@ export async function acceptScheduleDraft(
   }
   await trx
     .updateTable("schedule_draft")
-    .set({
-      status: "accepted",
-      quantity: count.toFixed(4),
-      proposed_name: typedName || draft.proposed_name,
-      matched_takeoff_item_id: itemId,
-      accepted_measurement_id: measurementId,
-    })
+    .set({ accepted_measurement_id: measurementId })
     .where("id", "=", draft.id)
+    .where("status", "=", "accepted")
     .execute();
   await trx
     .insertInto("audit_log")
@@ -437,6 +446,7 @@ export async function dismissScheduleDraft(
     .selectFrom("schedule_draft")
     .select(["id", "takeoff_id", "status"])
     .where("id", "=", input.draftId)
+    .forUpdate()
     .executeTakeFirst();
   if (!draft) {
     throw notFound("That schedule row was not found.");
@@ -456,11 +466,15 @@ export async function dismissScheduleDraft(
     throw conflict("That schedule row was already accepted.");
   }
   if (draft.status !== "dismissed") {
-    await trx
+    const dismissed = await trx
       .updateTable("schedule_draft")
       .set({ status: "dismissed" })
       .where("id", "=", draft.id)
-      .execute();
+      .where("status", "=", "draft")
+      .executeTakeFirst();
+    if (Number(dismissed.numUpdatedRows) === 0) {
+      throw conflict("That schedule row was already accepted.");
+    }
     await trx
       .insertInto("audit_log")
       .values({
@@ -496,25 +510,22 @@ function extractionOutcome(
   return { outcome: "extracted", message: null };
 }
 
-function duplicatesAccepted(
-  accepted: readonly { proposed_name: string | null; quantity: string | null; bbox_y: string }[],
+function matchesSettledRow(
+  settled: readonly {
+    bbox_x: string;
+    bbox_y: string;
+    bbox_width: string;
+    bbox_height: string;
+  }[],
   row: ScheduleRow,
 ): boolean {
-  const quantity = row.quantity;
-  if (!row.proposedName || quantity === null) {
-    return false;
-  }
-  const name = normalizeItemName(row.proposedName);
-  return accepted.some((item) => {
-    if (!item.proposed_name || item.quantity === null) {
-      return false;
-    }
-    return (
-      normalizeItemName(item.proposed_name) === name &&
-      Math.abs(Number(item.quantity) - quantity) < 0.0001 &&
-      Math.abs(Number(item.bbox_y) - row.bbox.y) <= 2
-    );
-  });
+  return settled.some(
+    (item) =>
+      Math.abs(Number(item.bbox_x) - row.bbox.x) <= 1 &&
+      Math.abs(Number(item.bbox_y) - row.bbox.y) <= 1 &&
+      Math.abs(Number(item.bbox_width) - row.bbox.width) <= 1 &&
+      Math.abs(Number(item.bbox_height) - row.bbox.height) <= 1,
+  );
 }
 
 function presentDraft(row: {

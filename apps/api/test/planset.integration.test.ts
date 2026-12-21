@@ -10,12 +10,14 @@ import { readAppDatabaseUrl, readAuthDatabaseUrl, readDatabaseUrl } from "../src
 import { createDb, createPool } from "../src/db/client.js";
 import type { Database } from "../src/db/types.js";
 import { migrate } from "../src/db/migrate.js";
+import { withWorkspaceContext } from "../src/db/workspace.js";
 import {
   ambiguousSchedulePdf,
   plantSchedulePdf,
   rasterSheetPdf,
 } from "../src/planset/pdf-fixture.js";
-import { performPlansetProcess } from "../src/planset/process.js";
+import { performPlansetProcess, readPlanGlyphs } from "../src/planset/process.js";
+import { replaceScheduleDrafts } from "../src/planset/schedule.js";
 
 const PASSWORD = "correct-horse-battery";
 const BROWSER = { origin: "http://127.0.0.1:5173", host: "127.0.0.1:5173" };
@@ -1108,6 +1110,195 @@ describe("plan-set sheets", () => {
     });
     expect(hiddenAccept.statusCode).toBe(404);
   });
+
+  it("accepts one schedule row when two requests accept it together", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    await processPdf(takeoffId, plantSchedulePdf());
+    const listed = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/schedules`,
+      headers: headers(),
+    });
+    const draftId = listed.json().sheets[0].rows[0].id as string;
+    const [first, second] = await Promise.all([
+      requireApp().inject({
+        method: "POST",
+        url: `/schedule-drafts/${draftId}/accept`,
+        headers: headers(),
+        payload: {},
+      }),
+      requireApp().inject({
+        method: "POST",
+        url: `/schedule-drafts/${draftId}/accept`,
+        headers: headers(),
+        payload: {},
+      }),
+    ]);
+    expect([first.statusCode, second.statusCode].sort((left, right) => left - right)).toEqual([
+      200, 409,
+    ]);
+    const conflict = [first, second].find((response) => response.statusCode === 409);
+    expect(conflict?.json().detail).toMatch(/already accepted/);
+    expect(await measurementCount(takeoffId)).toBe(1);
+  });
+
+  it("does not recreate an accepted row after the reviewer edits the name and quantity", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    await processPdf(takeoffId, plantSchedulePdf());
+    const before = await scheduleRows(takeoffId);
+    const boxwood = before.find((row) => row.common_name === "Boxwood");
+    expect(boxwood?.status).toBe("draft");
+    const accepted = await requireApp().inject({
+      method: "POST",
+      url: `/schedule-drafts/${boxwood?.id}/accept`,
+      headers: headers(),
+      payload: { quantity: "5", proposed_name: "Edited Boxwood" },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    await reextractDrafts(takeoffId, plantSchedulePdf());
+    const rows = await scheduleRows(takeoffId);
+    expect(rows.filter((row) => row.common_name === "Boxwood" && row.status === "draft")).toEqual(
+      [],
+    );
+    expect(rows.filter((row) => row.status === "accepted")).toEqual([
+      expect.objectContaining({
+        proposed_name: "Edited Boxwood",
+        quantity: "5.0000",
+        common_name: "Boxwood",
+      }),
+    ]);
+    expect(rows.filter((row) => row.status === "draft")).toHaveLength(2);
+    expect(await measurementCount(takeoffId)).toBe(1);
+    const summary = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/summary`,
+      headers: headers(),
+    });
+    const items = summary.json().items as { name: string; count: number | null }[];
+    expect(items.find((item) => item.name === "Edited Boxwood")?.count).toBe(5);
+  });
+
+  it("keeps a dismissed schedule row dismissed when the sheet is extracted again", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    await processPdf(takeoffId, plantSchedulePdf());
+    const before = await scheduleRows(takeoffId);
+    const boxwood = before.find((row) => row.common_name === "Boxwood");
+    const dismissed = await requireApp().inject({
+      method: "POST",
+      url: `/schedule-drafts/${boxwood?.id}/dismiss`,
+      headers: headers(),
+      payload: {},
+    });
+    expect(dismissed.statusCode, dismissed.body).toBe(200);
+    await reextractDrafts(takeoffId, plantSchedulePdf());
+    const rows = await scheduleRows(takeoffId);
+    expect(rows.find((row) => row.common_name === "Boxwood")).toBeUndefined();
+    expect(rows.filter((row) => row.status === "draft")).toHaveLength(2);
+    const stored = await requireAdmin().query<{ status: string; n: number }>(
+      `select status, count(*)::int as n
+       from schedule_draft
+       where takeoff_id = $1 and common_name = 'Boxwood'
+       group by status`,
+      [takeoffId],
+    );
+    expect(stored.rows).toEqual([{ status: "dismissed", n: 1 }]);
+    expect(await measurementCount(takeoffId)).toBe(0);
+  });
+
+  it("does not duplicate accepted schedule counts when the plan set is reprocessed", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    await processPdf(takeoffId, plantSchedulePdf());
+    const before = await scheduleRows(takeoffId);
+    const boxwood = before.find((row) => row.common_name === "Boxwood");
+    const accepted = await requireApp().inject({
+      method: "POST",
+      url: `/schedule-drafts/${boxwood?.id}/accept`,
+      headers: headers(),
+      payload: { quantity: "9", proposed_name: "Reprocess Boxwood" },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    await processPdf(takeoffId, plantSchedulePdf());
+    const rows = await scheduleRows(takeoffId);
+    expect(rows.filter((row) => row.status === "accepted")).toEqual([
+      expect.objectContaining({
+        proposed_name: "Reprocess Boxwood",
+        quantity: "9.0000",
+        common_name: "Boxwood",
+      }),
+    ]);
+    expect(rows.filter((row) => row.common_name === "Boxwood" && row.status === "draft")).toEqual(
+      [],
+    );
+    expect(await measurementCount(takeoffId)).toBe(1);
+    const summary = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/summary`,
+      headers: headers(),
+    });
+    const items = summary.json().items as { name: string; count: number | null }[];
+    expect(items.find((item) => item.name === "Reprocess Boxwood")?.count).toBe(9);
+  });
+
+  it("copies accepted schedule rows onto a reopened takeoff and does not count them again", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    await processPdf(takeoffId, plantSchedulePdf());
+    const before = await scheduleRows(takeoffId);
+    const boxwood = before.find((row) => row.common_name === "Boxwood");
+    const accepted = await requireApp().inject({
+      method: "POST",
+      url: `/schedule-drafts/${boxwood?.id}/accept`,
+      headers: headers(),
+      payload: { quantity: "4", proposed_name: "Reopened Boxwood" },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    const review = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "in_review" },
+    });
+    expect(review.statusCode, review.body).toBe(200);
+    const finalTakeoff = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "final" },
+    });
+    expect(finalTakeoff.statusCode, finalTakeoff.body).toBe(200);
+    const cloned = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "draft" },
+    });
+    expect(cloned.statusCode, cloned.body).toBe(200);
+    const clonedId = cloned.json().id as string;
+    expect(clonedId).not.toBe(takeoffId);
+    const copied = await scheduleRows(clonedId);
+    expect(copied.filter((row) => row.status === "accepted")).toEqual([
+      expect.objectContaining({
+        proposed_name: "Reopened Boxwood",
+        quantity: "4.0000",
+        common_name: "Boxwood",
+      }),
+    ]);
+    expect(await measurementCount(clonedId)).toBe(1);
+    await reextractDrafts(clonedId, plantSchedulePdf());
+    const rows = await scheduleRows(clonedId);
+    expect(rows.filter((row) => row.status === "accepted")).toHaveLength(1);
+    expect(rows.filter((row) => row.common_name === "Boxwood" && row.status === "draft")).toEqual(
+      [],
+    );
+    expect(await measurementCount(clonedId)).toBe(1);
+    expect(await measurementCount(takeoffId)).toBe(1);
+    const summary = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${clonedId}/summary`,
+      headers: headers(),
+    });
+    const items = summary.json().items as { name: string; count: number | null }[];
+    expect(items.find((item) => item.name === "Reopened Boxwood")?.count).toBe(4);
+  });
 });
 
 async function processPdf(takeoffId: string, pdf: Buffer): Promise<void> {
@@ -1141,6 +1332,58 @@ async function processPdf(takeoffId: string, pdf: Buffer): Promise<void> {
         readPdf: async () => pdf,
         writeThumb: async () => undefined,
       },
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
+type ScheduleRowView = {
+  id: string;
+  status: string;
+  common_name: string | null;
+  proposed_name: string | null;
+  quantity: string | null;
+};
+
+async function scheduleRows(takeoffId: string): Promise<ScheduleRowView[]> {
+  const listed = await requireApp().inject({
+    method: "GET",
+    url: `/takeoffs/${takeoffId}/schedules`,
+    headers: headers(),
+  });
+  expect(listed.statusCode, listed.body).toBe(200);
+  return listed.json().sheets[0].rows as ScheduleRowView[];
+}
+
+async function reextractDrafts(takeoffId: string, pdf: Buffer): Promise<void> {
+  const pages = await readPlanGlyphs(pdf);
+  const sheets = await requireAdmin().query<{ id: string; page_index: number }>(
+    "select id::text as id, page_index from planset_sheet where takeoff_id = $1 order by page_index",
+    [takeoffId],
+  );
+  const member = await requireAdmin().query<{ id: string }>(
+    "select id::text as id from member where workspace_id = $1 limit 1",
+    [workspaceId],
+  );
+  const actorId = member.rows[0]?.id;
+  if (!actorId) {
+    throw new Error("The workspace has no member.");
+  }
+  const pool = createPool(readAppDatabaseUrl());
+  const db: Kysely<Database> = createDb(pool);
+  try {
+    await withWorkspaceContext(db, workspaceId, (trx) =>
+      replaceScheduleDrafts(trx, {
+        workspaceId,
+        takeoffId,
+        actorId,
+        sheets: sheets.rows.map((sheet) => ({
+          id: sheet.id,
+          pageIndex: sheet.page_index,
+          glyphs: pages.find((page) => page.pageIndex === sheet.page_index)?.glyphs ?? null,
+        })),
+      }),
     );
   } finally {
     await pool.end();

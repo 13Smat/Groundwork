@@ -178,19 +178,21 @@ function RowEditor({
         <Button type="submit" disabled={busy || row.status !== "draft"}>
           Accept
         </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={busy || row.status === "dismissed"}
-          onClick={() => {
-            setError("");
-            void onDismiss(row.id).catch((err: unknown) => {
-              setError(err instanceof Error ? err.message : "Could not dismiss this row.");
-            });
-          }}
-        >
-          Dismiss
-        </Button>
+        {row.status === "draft" ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setError("");
+              void onDismiss(row.id).catch((err: unknown) => {
+                setError(err instanceof Error ? err.message : "Could not dismiss this row.");
+              });
+            }}
+          >
+            Dismiss
+          </Button>
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-accent">

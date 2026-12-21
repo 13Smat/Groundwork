@@ -5,7 +5,7 @@
 ### Plan-set schedule text extraction
 
 - A plan sheet with a selectable text layer can produce draft schedule rows. Migration `0022_schedule_draft.sql`. ADR 0029. pdf.js text positions stay on this machine. A page with no text layer reports `no text layer`. An ambiguous header is flagged and stores no guessed rows.
-- `GET /takeoffs/:id/schedules` lists the drafts with the source sheet and a bounding box. `POST /takeoffs/:id/schedules/extract` replaces drafts and keeps accepted rows. `POST /schedule-drafts/:id/accept` inserts a count measurement with no geometry, creating a count takeoff item when the name does not match one. `POST /schedule-drafts/:id/dismiss` drops the suggestion. A final takeoff returns 409.
+- `GET /takeoffs/:id/schedules` lists the drafts with the source sheet and a bounding box. `POST /takeoffs/:id/schedules/extract` replaces drafts and keeps accepted and dismissed rows, matched by the source box so an edited name or quantity is not extracted again. `POST /schedule-drafts/:id/accept` locks the row and inserts one count measurement with no geometry, creating a count takeoff item when the name does not match one. A second accept returns 409. `POST /schedule-drafts/:id/dismiss` drops the suggestion. Reopening a final takeoff copies the schedule rows onto the new draft, and reprocessing a plan set keeps accepted and dismissed rows. A final takeoff returns 409. The review screen does not offer Dismiss on an accepted row.
 - The office page lists the rows, highlights the source row on the sheet, and leaves cross-sheet totals empty until the estimator accepts a row. Accepted counts flow into the takeoff summary and estimate prefill. They do not appear in the sheet breakdown.
 - `info.version` stays `0.0.0`.
 
