@@ -144,6 +144,7 @@ export function EstimateEditorPage({ jobId, estimateId }: { jobId: string; estim
             currency={currency}
             showCost={showCost}
             editable={editable}
+            source={row.takeoff_id ? { jobId, takeoffId: row.takeoff_id } : null}
             onOverride={(line, variables) =>
               run(async () => {
                 const next = await api<Estimate>(`/line-items/${line.id}`, {

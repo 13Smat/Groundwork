@@ -38,6 +38,7 @@ import { LocationPage } from "./crm/location-page";
 import { PipelinePage } from "./crm/pipeline-page";
 import { OnboardingPage } from "./onboarding-page";
 import { activeWorkspace, api, loadMe, queryClient, rememberNext, type Workspace } from "./session";
+import { takeoffSearch } from "./takeoff/search";
 import { EstimateEditorPage } from "./estimate/editor-page";
 import { JobEstimates } from "./estimate/job-estimates";
 import { JobProposals } from "./proposal/job-proposals";
@@ -358,11 +359,13 @@ const jobTakeoffsRoute = createRoute({
 const takeoffEditorRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/jobs/$jobId/takeoffs/$takeoffId",
+  validateSearch: takeoffSearch,
   component: function TakeoffEditorRoute() {
     const { jobId, takeoffId } = takeoffEditorRoute.useParams();
+    const search = takeoffEditorRoute.useSearch();
     return (
       <Suspense fallback={<p>Loading the takeoff editor.</p>}>
-        <TakeoffEditorPage jobId={jobId} takeoffId={takeoffId} />
+        <TakeoffEditorPage jobId={jobId} takeoffId={takeoffId} search={search} />
       </Suspense>
     );
   },

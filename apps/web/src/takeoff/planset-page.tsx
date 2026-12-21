@@ -6,15 +6,18 @@ import {
 } from "@groundwork/shared";
 import { Button, Dialog, DialogContent, SelectField, TextField } from "@groundwork/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import { message } from "../crm/messages";
 import { activeWorkspace, api, queryClient, type Me } from "../session";
 import { loadPdfJs, localPdfDocumentParams } from "./pdfjs-local";
+import { markupIdList, type TakeoffSearch } from "./search";
 import { ScaleBadge } from "./scale-badge";
 import { SheetMarkup } from "./sheet-markup";
+import { SheetSummary } from "./sheet-summary";
 import { vectorsFromOperatorList } from "./sheet-vectors";
-import type { TakeoffItemRow } from "./types";
+import type { SummaryItem, TakeoffItemRow } from "./types";
 
 type Sheet = {
   id: string;
@@ -55,8 +58,17 @@ async function authorizedFetch(path: string): Promise<Response> {
   return fetch(path, { headers, credentials: "include" });
 }
 
-export function PlanSetPage({ takeoffId }: { jobId: string; takeoffId: string }) {
+export function PlanSetPage({
+  jobId,
+  takeoffId,
+  search = {},
+}: {
+  jobId: string;
+  takeoffId: string;
+  search?: TakeoffSearch;
+}) {
   const client = useQueryClient();
+  const navigate = useNavigate();
   const sheets = useQuery({
     queryKey: ["planset-sheets", takeoffId],
     queryFn: () => api<SheetList>(`/takeoffs/${takeoffId}/sheets`),
@@ -65,16 +77,78 @@ export function PlanSetPage({ takeoffId }: { jobId: string; takeoffId: string })
         ? 1000
         : false,
   });
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [hiddenItemIds, setHiddenItemIds] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const items = useQuery({
     queryKey: ["takeoff-items"],
     queryFn: () => api<{ items: TakeoffItemRow[] }>("/takeoff-items"),
   });
+  const summary = useQuery({
+    queryKey: ["takeoff-summary", takeoffId],
+    queryFn: () => api<{ items: SummaryItem[] }>(`/takeoffs/${takeoffId}/summary`),
+  });
+  const highlightIds = useMemo(() => markupIdList(search.markups), [search.markups]);
+  const sourceSheets = useMemo(() => {
+    if (highlightIds.length === 0) {
+      return [];
+    }
+    const wanted = new Set(highlightIds);
+    const found = new Map<string, { id: string; name: string }>();
+    for (const item of summary.data?.items ?? []) {
+      for (const sheet of item.sheets ?? []) {
+        if (!sheet.measurement_ids.some((id) => wanted.has(id))) {
+          continue;
+        }
+        if (!found.has(sheet.sheet_id)) {
+          found.set(sheet.sheet_id, { id: sheet.sheet_id, name: sheet.name });
+        }
+      }
+    }
+    return [...found.values()];
+  }, [highlightIds, summary.data]);
 
+  const requested = search.sheet ?? pickedId ?? sourceSheets[0]?.id ?? null;
   const current =
-    sheets.data?.sheets.find((sheet) => sheet.id === openId) ?? sheets.data?.sheets[0] ?? null;
+    sheets.data?.sheets.find((sheet) => sheet.id === requested) ?? sheets.data?.sheets[0] ?? null;
+
+  function refreshTotals() {
+    void client.invalidateQueries({ queryKey: ["planset-sheets", takeoffId] });
+    void client.invalidateQueries({ queryKey: ["takeoff-summary", takeoffId] });
+  }
+
+  function openSheet(sheetId: string) {
+    setPickedId(sheetId);
+    void navigate({
+      to: "/jobs/$jobId/takeoffs/$takeoffId",
+      params: { jobId, takeoffId },
+      search: { ...search, sheet: sheetId },
+      replace: true,
+    });
+  }
+
+  function locate(sheetId: string, measurementIds: readonly string[]) {
+    setPickedId(sheetId);
+    void navigate({
+      to: "/jobs/$jobId/takeoffs/$takeoffId",
+      params: { jobId, takeoffId },
+      search: { sheet: sheetId, markups: measurementIds.join(",") },
+      replace: true,
+    });
+  }
+
+  function toggleItem(takeoffItemId: string) {
+    setHiddenItemIds((currentIds) => {
+      const next = new Set(currentIds);
+      if (next.has(takeoffItemId)) {
+        next.delete(takeoffItemId);
+      } else {
+        next.add(takeoffItemId);
+      }
+      return next;
+    });
+  }
 
   async function onUpload(file: File) {
     setError("");
@@ -164,7 +238,7 @@ export function PlanSetPage({ takeoffId }: { jobId: string; takeoffId: string })
                 className="flex min-h-11 min-w-40 flex-col items-start gap-1 rounded-md border border-line p-2 text-left"
                 aria-current={current?.id === sheet.id ? "page" : undefined}
                 data-sheet={sheet.id}
-                onClick={() => setOpenId(sheet.id)}
+                onClick={() => openSheet(sheet.id)}
               >
                 <SheetThumb sheet={sheet} />
                 <span className="font-semibold">{sheet.name}</span>
@@ -173,17 +247,44 @@ export function PlanSetPage({ takeoffId }: { jobId: string; takeoffId: string })
             ))}
           </nav>
           {current ? (
-            <SheetViewer
-              key={current.id}
-              takeoffId={takeoffId}
-              sheet={current}
-              sheets={sheets.data.sheets}
-              items={items.data?.items ?? []}
-              onOpen={setOpenId}
-              onChanged={() =>
-                void client.invalidateQueries({ queryKey: ["planset-sheets", takeoffId] })
-              }
-            />
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              {highlightIds.length > 0 && sourceSheets.length > 0 ? (
+                <nav aria-label="Source sheets" className="flex flex-wrap gap-2">
+                  {sourceSheets.map((sheet) => (
+                    <Button
+                      key={sheet.id}
+                      type="button"
+                      variant={current.id === sheet.id ? "primary" : "secondary"}
+                      aria-current={current.id === sheet.id ? "page" : undefined}
+                      onClick={() => locate(sheet.id, highlightIds)}
+                    >
+                      {sheet.name}
+                    </Button>
+                  ))}
+                </nav>
+              ) : null}
+              <SheetViewer
+                key={current.id}
+                takeoffId={takeoffId}
+                sheet={current}
+                sheets={sheets.data.sheets}
+                items={items.data?.items ?? []}
+                highlightIds={highlightIds}
+                hiddenItemIds={hiddenItemIds}
+                focusToken={
+                  highlightIds.length > 0 ? `${current.id}:${highlightIds.join(",")}` : ""
+                }
+                onOpen={openSheet}
+                onChanged={refreshTotals}
+                onSaved={refreshTotals}
+              />
+              <SheetSummary
+                items={summary.data?.items ?? []}
+                hiddenItemIds={hiddenItemIds}
+                onToggleItem={toggleItem}
+                onLocate={locate}
+              />
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -221,15 +322,23 @@ function SheetViewer({
   sheet,
   sheets,
   items,
+  highlightIds,
+  hiddenItemIds,
+  focusToken,
   onOpen,
   onChanged,
+  onSaved,
 }: {
   takeoffId: string;
   sheet: Sheet;
   sheets: Sheet[];
   items: TakeoffItemRow[];
+  highlightIds: readonly string[];
+  hiddenItemIds: ReadonlySet<string>;
+  focusToken: string;
   onOpen: (id: string) => void;
   onChanged: () => void;
+  onSaved: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pageReady, setPageReady] = useState(false);
@@ -474,7 +583,12 @@ function SheetViewer({
             }
             void api(`/sheets/${sheet.id}`, {
               method: "PATCH",
-              body: JSON.stringify({ preset }),
+              body: JSON.stringify({
+                preset,
+                ...(sheet.scale_state === "confirmed"
+                  ? { confirm: true, confirm_recalc: true }
+                  : {}),
+              }),
             })
               .then(() => onChanged())
               .catch((err: unknown) => setError(message(err, "Could not apply the preset.")));
@@ -547,6 +661,10 @@ function SheetViewer({
           viewport={viewport}
           vectors={vectors}
           items={items}
+          highlightIds={highlightIds}
+          hiddenItemIds={hiddenItemIds}
+          focusToken={focusToken}
+          onSaved={onSaved}
         >
           <canvas
             ref={canvasRef}

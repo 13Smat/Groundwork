@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { api } from "../session";
 import { SheetMarkup } from "./sheet-markup";
 
 vi.mock("../session", () => ({
@@ -10,7 +11,66 @@ vi.mock("../session", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.mocked(api).mockResolvedValue({ features: [] });
 });
+
+const savedArea = {
+  id: "m-1",
+  geometry: {
+    type: "Polygon" as const,
+    coordinates: [
+      [
+        [0, 0],
+        [40, 0],
+        [40, 30],
+        [0, 30],
+        [0, 0],
+      ],
+    ],
+  },
+  properties: {
+    takeoff_item_id: "item-1",
+    kind: "area" as const,
+    sheet_id: "sheet",
+    sheet_curves: [],
+  },
+};
+
+function renderMarkup(
+  props: Partial<{
+    highlightIds: readonly string[];
+    hiddenItemIds: ReadonlySet<string>;
+  }> = {},
+) {
+  return render(
+    <SheetMarkup
+      takeoffId="takeoff"
+      sheetId="sheet"
+      scaleUnitsPerPt={0.08466667}
+      pageKind="vector"
+      blocked={false}
+      blockedReason={null}
+      viewport={viewport}
+      vectors={{ vertices: [], edges: [] }}
+      items={[
+        {
+          id: "item-1",
+          name: "Bed",
+          measure_kind: "area",
+          default_unit: "ft2",
+          category: null,
+          color: "#2c2c2c",
+          archived_at: null,
+        },
+      ]}
+      highlightIds={props.highlightIds}
+      hiddenItemIds={props.hiddenItemIds}
+      focusToken={props.highlightIds?.join(",") ?? ""}
+    >
+      <canvas width={400} height={300} />
+    </SheetMarkup>,
+  );
+}
 
 const viewport = {
   convertToPdfPoint: (x: number, y: number) => [x, y],
@@ -73,5 +133,52 @@ describe("sheet markup shortcuts", () => {
     fireEvent.pointerDown(surface, { clientX: 40, clientY: 40, button: 0 });
     fireEvent.keyDown(window, { key: "Enter" });
     expect(screen.getByText(/area/)).toBeTruthy();
+    expect(document.querySelector("path")?.getAttribute("fill-rule")).toBe("evenodd");
+  });
+
+  it("ignores Space while a control is focused and still pans from the sheet", () => {
+    renderMarkup();
+    const select = screen.getByRole("combobox");
+    const input = document.createElement("input");
+    const textarea = document.createElement("textarea");
+    document.body.append(input, textarea);
+    expect(fireEvent.keyDown(select, { code: "Space", key: " " })).toBe(true);
+    expect(
+      fireEvent.keyDown(screen.getByRole("button", { name: "Polygon" }), {
+        code: "Space",
+        key: " ",
+      }),
+    ).toBe(true);
+    expect(fireEvent.keyDown(input, { code: "Space", key: " " })).toBe(true);
+    expect(fireEvent.keyDown(textarea, { code: "Space", key: " " })).toBe(true);
+    input.remove();
+    textarea.remove();
+    const surface = screen.getByLabelText("Sheet drawing surface");
+    const clip = surface.parentElement;
+    expect(clip?.getAttribute("data-sheet-pan")).toBe("0,0");
+    fireEvent.pointerDown(surface, { clientX: 10, clientY: 10, button: 0 });
+    fireEvent.pointerMove(surface, { clientX: 40, clientY: 50 });
+    expect(clip?.getAttribute("data-sheet-pan")).toBe("0,0");
+
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    fireEvent.pointerDown(surface, { clientX: 10, clientY: 10, button: 0 });
+    fireEvent.pointerMove(surface, { clientX: 40, clientY: 50 });
+    expect(clip?.getAttribute("data-sheet-pan")).toBe("30,40");
+  });
+
+  it("highlights the requested markup and hides an item that is toggled off", async () => {
+    vi.mocked(api).mockResolvedValue({
+      features: [savedArea],
+    });
+    const { unmount } = renderMarkup({ highlightIds: ["m-1"] });
+    const highlighted = await screen.findByText(/area/);
+    expect(highlighted).toBeTruthy();
+    expect(document.querySelector("path")?.getAttribute("data-highlighted")).toBe("true");
+    expect(document.querySelector("path")?.getAttribute("fill-rule")).toBe("evenodd");
+    unmount();
+
+    renderMarkup({ hiddenItemIds: new Set(["item-1"]) });
+    await screen.findByText(/area/);
+    expect(document.querySelector("path")).toBeNull();
   });
 });

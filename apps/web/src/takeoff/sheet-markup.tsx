@@ -39,6 +39,50 @@ export type SheetFeature = {
 
 type Tool = "select" | "polygon" | "cutout" | "curve" | "line" | "count";
 
+const NO_HIGHLIGHTS: readonly string[] = [];
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON";
+}
+
+function markupBounds(
+  features: readonly SheetFeature[],
+  viewport: Viewport,
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const feature of features) {
+    const flat = flattenSheetGeom(feature.geom, feature.curves);
+    const rings =
+      flat.type === "Point"
+        ? [[flat.coordinates]]
+        : flat.type === "LineString"
+          ? [flat.coordinates]
+          : flat.coordinates;
+    for (const ring of rings) {
+      for (const point of ring) {
+        const view = viewport.convertToViewportPoint(point[0], point[1]);
+        const x = view[0] ?? 0;
+        const y = view[1] ?? 0;
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+    }
+  }
+  if (!Number.isFinite(minX)) {
+    return null;
+  }
+  return { minX, minY, maxX, maxY };
+}
+
 type Viewport = {
   convertToPdfPoint: (x: number, y: number) => number[];
   convertToViewportPoint: (x: number, y: number) => number[];
@@ -140,6 +184,10 @@ export function SheetMarkup({
   vectors,
   items,
   children,
+  highlightIds = NO_HIGHLIGHTS,
+  hiddenItemIds,
+  focusToken = "",
+  onSaved,
 }: {
   takeoffId: string;
   sheetId: string;
@@ -151,6 +199,10 @@ export function SheetMarkup({
   vectors: SnapTarget;
   items: TakeoffItemRow[];
   children: ReactNode;
+  highlightIds?: readonly string[];
+  hiddenItemIds?: ReadonlySet<string>;
+  focusToken?: string;
+  onSaved?: () => void;
 }) {
   const [features, setFeatures] = useState<SheetFeature[]>([]);
   const [past, setPast] = useState<SheetFeature[][]>([]);
@@ -167,6 +219,9 @@ export function SheetMarkup({
   const [error, setError] = useState("");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [zoomAttempt, setZoomAttempt] = useState({ token: "", count: 0 });
+  const zoomedToken = useRef("");
+  const attempt = zoomAttempt.token === focusToken ? zoomAttempt.count : 0;
   const drag = useRef<Drag | null>(null);
   const dragStart = useRef<SheetFeature[] | null>(null);
   const deleted = useRef<string[]>([]);
@@ -217,6 +272,55 @@ export function SheetMarkup({
       cancelled = true;
     };
   }, [takeoffId, sheetId]);
+
+  useEffect(() => {
+    if (!focusToken || zoomedToken.current === focusToken || !viewport) {
+      return;
+    }
+    const targets = features.filter((feature) => highlightIds.includes(feature.id));
+    if (targets.length === 0) {
+      return;
+    }
+    const surface = surfaceRef.current;
+    const parent = surface?.parentElement;
+    if (!surface || !parent || parent.clientWidth < 8 || parent.clientHeight < 8) {
+      if (attempt < 8) {
+        const frame = requestAnimationFrame(() => {
+          setZoomAttempt({ token: focusToken, count: attempt + 1 });
+        });
+        return () => cancelAnimationFrame(frame);
+      }
+      return;
+    }
+    const bounds = markupBounds(targets, viewport);
+    if (!bounds) {
+      return;
+    }
+    const pad = 24;
+    const minX = bounds.minX - pad;
+    const minY = bounds.minY - pad;
+    const maxX = bounds.maxX + pad;
+    const maxY = bounds.maxY + pad;
+    const scaleX = surface.offsetWidth / viewport.width;
+    const scaleY = surface.offsetHeight / viewport.height;
+    const boxWidth = Math.max(1, (maxX - minX) * scaleX);
+    const boxHeight = Math.max(1, (maxY - minY) * scaleY);
+    const nextZoom = Math.min(
+      4,
+      Math.max(
+        0.4,
+        Math.min(parent.clientWidth / boxWidth, parent.clientHeight / boxHeight) * 0.85,
+      ),
+    );
+    const centerX = ((minX + maxX) / 2) * scaleX;
+    const centerY = ((minY + maxY) / 2) * scaleY;
+    zoomedToken.current = focusToken;
+    setZoom(nextZoom);
+    setPan({
+      x: parent.clientWidth / 2 - centerX * nextZoom,
+      y: parent.clientHeight / 2 - centerY * nextZoom,
+    });
+  }, [focusToken, features, highlightIds, viewport, attempt]);
 
   const snapEnabled = (snapOn && !snapOverride) || (!snapOn && snapOverride);
   const vectorSnap = pageKind === "vector";
@@ -382,6 +486,9 @@ export function SheetMarkup({
         }
       }
       const hit = [...features].reverse().find((feature) => {
+        if (hiddenItemIds?.has(feature.itemId)) {
+          return false;
+        }
         const vertex = nearestVertex(feature.geom, point, HIT_PT);
         return (
           vertex !== null || pointInSheetGeom(point, flattenSheetGeom(feature.geom, feature.curves))
@@ -528,6 +635,9 @@ export function SheetMarkup({
         setSnapOverride(true);
       }
       if (event.code === "Space") {
+        if (isTypingTarget(event.target)) {
+          return;
+        }
         setSpaceDown(true);
         event.preventDefault();
       }
@@ -619,6 +729,7 @@ export function SheetMarkup({
         }),
       });
       setFeatures((current) => current.map((feature) => ({ ...feature, saved: true })));
+      onSaved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save sheet measurements.");
     }
@@ -779,10 +890,14 @@ export function SheetMarkup({
             aria-hidden="true"
           >
             {features.map((feature, index) => {
+              if (hiddenItemIds?.has(feature.itemId)) {
+                return null;
+              }
               const color = itemColor(
                 activeItems.find((item) => item.id === feature.itemId)?.color ?? null,
                 index,
               );
+              const highlighted = highlightIds.includes(feature.id);
               if (feature.geom.type === "Point" && viewport) {
                 const view = viewport.convertToViewportPoint(
                   feature.geom.coordinates[0],
@@ -791,10 +906,14 @@ export function SheetMarkup({
                 return (
                   <circle
                     key={feature.id}
+                    data-markup={feature.id}
+                    data-highlighted={highlighted ? "true" : undefined}
                     cx={view[0]}
                     cy={view[1]}
-                    r={5}
+                    r={highlighted ? 8 : 5}
                     fill={color}
+                    stroke={highlighted ? "#111" : "none"}
+                    strokeWidth={highlighted ? 2 : 0}
                     opacity={0.9}
                   />
                 );
@@ -802,11 +921,14 @@ export function SheetMarkup({
               return (
                 <path
                   key={feature.id}
+                  data-markup={feature.id}
+                  data-highlighted={highlighted ? "true" : undefined}
                   d={pathFor(feature)}
                   fill={feature.kind === "area" ? color : "none"}
-                  fillOpacity={0.25}
-                  stroke={selectedId === feature.id ? "#111" : color}
-                  strokeWidth={2}
+                  fillOpacity={highlighted ? 0.55 : 0.25}
+                  fillRule="evenodd"
+                  stroke={selectedId === feature.id || highlighted ? "#111" : color}
+                  strokeWidth={highlighted ? 4 : 2}
                 />
               );
             })}
