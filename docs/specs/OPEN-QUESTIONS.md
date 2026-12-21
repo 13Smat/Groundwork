@@ -228,6 +228,10 @@ The route is off unless `GROUNDWORK_AI_ASSIST` is `1` and `workspace.features.ai
 
 Spec 01 sketches `planset_sheet.scale_source` as `calibrated`, `title_block`, or `user`, and it does not name the unit of `scale_units_per_pt`. Issue #35 names `calibration`, `preset`, `text_suggestion`, and `copied`. [ADR 0026](../adr/0026-planset-sheet-scale.md) stores the issue names and meters per PDF point. Spec 12 lists `POST /takeoffs/:id/plansets`, `GET /takeoffs/:id/sheets`, and `PATCH /sheets/:id`. Calibration, the second-dimension check, apply-to-sheets, PDF bytes, and thumbnails use additional routes in this slice. `GET /sheets/:id/render` and `GET /sheets/:id/vectors` wait for later parts. The spec files were not edited.
 
+## Sheet curves, field quantities, and the spec 01 measurement XOR
+
+Spec 01 requires exactly one of `geom` and `sheet_geom`. ADR 0025 stores a typed field quantity with both empty. Issue #36 stores curve control points beside `sheet_geom`. Spec 01 has no curve column. [ADR 0027](../adr/0027-sheet-markup.md) stores `sheet_curves` and flattens them for quantities. Spec 12 lists `GET /sheets/:id/vectors`. Snapping in this slice reads the local pdf.js operator list. The spec files were not edited.
+
 ## Parcel search radius, PNG imagery pixels, and the feature-tile budget
 
 Spec 04 asks for parcels in the current view and a PNG site map that includes the imagery. [ADR 0017](../adr/0017-takeoff-tools-export.md) returns `parcel_cache` rows that intersect the bbox and lie within 2 km of the location point, capped at 50. The PNG is a schematic of the measurement outlines. The provider, capture date, GSD, and attribution are drawn and stored in PNG text. It does not composite COG pixels: the database CI job has no imagery store, and the export must not call a paid tile service. A photo site map for proposals is still open. Feature tiles are GeoJSON, 500 features, and 30 requests per 10 seconds per workspace per API process. The spec files were not edited.
