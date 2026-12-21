@@ -227,8 +227,8 @@ export function presentSheet(row: SheetRow) {
 }
 
 /**
- * Recalc hook for part 2. Sheet measurements are not stored yet, so the
- * lists are empty unless a caller passes quantities. ADR 0026.
+ * Before and after totals for a scale change. Part 2 stores sheet
+ * measurements and passes those quantities in. ADR 0026 and ADR 0027.
  */
 export function recalcSheetTotals(
   quantities: readonly SheetQuantity[],

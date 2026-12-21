@@ -3444,6 +3444,14 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "sheet_curves": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "sheet_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "source": {
                                 "enum": [
                                   "manual",
@@ -3672,6 +3680,14 @@
                                 "type": "string"
                               },
                               "label": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "sheet_curves": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "sheet_id": {
                                 "nullable": true,
                                 "type": "string"
                               },
@@ -16014,6 +16030,14 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "sheet_curves": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "sheet_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "source": {
                                 "enum": [
                                   "manual",
@@ -16190,6 +16214,29 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "sheet_curves": {
+                          "items": {},
+                          "maxItems": 200,
+                          "type": "array"
+                        },
+                        "sheet_geom": {
+                          "properties": {
+                            "coordinates": {},
+                            "type": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "coordinates"
+                          ],
+                          "type": "object"
+                        },
+                        "sheet_id": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                          "type": "string"
+                        },
                         "source": {
                           "enum": [
                             "manual",
@@ -16207,8 +16254,7 @@
                       "required": [
                         "id",
                         "takeoff_item_id",
-                        "kind",
-                        "geom"
+                        "kind"
                       ],
                       "type": "object"
                     },
@@ -16357,6 +16403,14 @@
                                 "type": "string"
                               },
                               "label": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "sheet_curves": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "sheet_id": {
                                 "nullable": true,
                                 "type": "string"
                               },
@@ -16644,6 +16698,14 @@
                                 "type": "string"
                               },
                               "label": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "sheet_curves": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "sheet_id": {
                                 "nullable": true,
                                 "type": "string"
                               },

@@ -24,6 +24,7 @@ import type { Database } from "../db/types.js";
 import { withWorkspaceContext } from "../db/workspace.js";
 import { ProblemError } from "../errors.js";
 import { getObject, presignUpload, workspaceStorageKey } from "../storage/s3.js";
+import { recomputeSheetMeasurements, sheetQuantities } from "../takeoff/sheet-measurements.js";
 import {
   applyScale,
   conflict,
@@ -360,7 +361,8 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
               "Changing a confirmed scale recomputes sheet measurements. Send confirm_recalc: true.",
             );
           }
-          recalc = recalcSheetTotals([], Number(sheet.scale_units_per_pt), Number(scale));
+          const quantities = await sheetQuantities(trx, sheet.id);
+          recalc = recalcSheetTotals(quantities, Number(sheet.scale_units_per_pt), Number(scale));
           warnings.push("Sheet measurements were recomputed for the new scale.");
         }
         if (scale !== null) {
@@ -396,6 +398,9 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
             .execute();
         } else {
           throw badRequest("Nothing to update.");
+        }
+        if (scaleChanged && scale !== null) {
+          await recomputeSheetMeasurements(trx, sheet.id, Number(scale));
         }
         const saved = await getSheet(trx, sheet.id);
         await writeSheetAudit(trx, {
@@ -485,6 +490,13 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
           source: "calibration",
           nextState: "confirmed",
         });
+        if (
+          sheet.scale_state === "confirmed" &&
+          sheet.scale_units_per_pt &&
+          Number(sheet.scale_units_per_pt) !== scale
+        ) {
+          await recomputeSheetMeasurements(trx, sheet.id, scale);
+        }
         await writeSheetAudit(trx, {
           workspaceId,
           memberId: member.id,
@@ -606,6 +618,12 @@ export async function registerPlansetRoutes(app: ApiApp, ctx: PlansetContext): P
             source: "copied",
             nextState: confirm.has(sheetId) ? "confirmed" : "suggested",
           });
+          if (
+            sheet.scale_units_per_pt &&
+            Number(sheet.scale_units_per_pt) !== Number(source.scale_units_per_pt)
+          ) {
+            await recomputeSheetMeasurements(trx, sheet.id, Number(source.scale_units_per_pt));
+          }
           await writeSheetAudit(trx, {
             workspaceId,
             memberId: member.id,
