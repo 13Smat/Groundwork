@@ -63,6 +63,13 @@ import {
   parseGeometry,
   type MeasurementInput,
 } from "./geometry.js";
+import { parseSheetCurves, parseSheetGeom, sheetGeomMatchesKind } from "./sheet-geometry.js";
+import {
+  listSheetFeatures,
+  upsertSheetFeatures,
+  type SheetMeasurementInput,
+  type StoredSheetFeature,
+} from "./sheet-measurements.js";
 import { renderSiteMap, type SiteMapStamp } from "./site-map.js";
 
 export { resetFeatureTileThrottle } from "./feature-tiles.js";
@@ -99,6 +106,8 @@ const featureProperties = z.object({
   confidence: z.number().nullable(),
   label: z.string().nullable(),
   deductions: z.array(geometrySchema),
+  sheet_id: z.string().nullable().optional(),
+  sheet_curves: z.array(z.unknown()).optional(),
   display: z.object({
     ft2: z.string().nullable(),
     yd2: z.string().nullable(),
@@ -340,7 +349,10 @@ const featureBody = z.object({
   id: z.uuidv7(),
   takeoff_item_id: z.uuidv7(),
   kind: z.enum(["area", "length", "count"]),
-  geom: z.object({ type: z.string(), coordinates: z.unknown() }),
+  geom: z.object({ type: z.string(), coordinates: z.unknown() }).optional(),
+  sheet_id: z.uuidv7().optional(),
+  sheet_geom: z.object({ type: z.string(), coordinates: z.unknown() }).optional(),
+  sheet_curves: z.array(z.unknown()).max(200).optional(),
   deductions: z.array(z.unknown()).max(50).optional(),
   source: z.enum(["manual", "ai_assist", "ai_auto"]).optional(),
   label: z.string().max(200).nullable().optional(),
@@ -416,6 +428,8 @@ function presentFeature(feature: StoredFeature) {
       confidence: feature.confidence,
       label: feature.label,
       deductions,
+      sheet_id: feature.sheet_id ?? null,
+      sheet_curves: feature.sheet_curves ?? [],
       display: {
         ft2: area ? displayFromMetric(area, "ft2") : null,
         yd2: area ? displayFromMetric(area, "yd2") : null,
@@ -435,6 +449,9 @@ function emptyLabel(value: string | null | undefined): string | null {
 }
 
 function toInput(body: z.infer<typeof featureBody>): MeasurementInput {
+  if (!body.geom) {
+    throw badRequest("A map measurement needs geom.");
+  }
   const geom = parseGeometry(body.geom);
   if (!geometryMatchesKind(body.kind, geom)) {
     throw badRequest("The geometry does not match the measurement kind.");
@@ -455,6 +472,70 @@ function toInput(body: z.infer<typeof featureBody>): MeasurementInput {
     label: emptyLabel(body.label),
     count: body.kind === "count" ? (body.count ?? null) : null,
     confidence: body.confidence ?? null,
+  };
+}
+
+function toSheetInput(body: z.infer<typeof featureBody>): SheetMeasurementInput {
+  if (!body.sheet_id || !body.sheet_geom) {
+    throw badRequest("A sheet measurement needs sheet_id and sheet_geom.");
+  }
+  if (body.geom) {
+    throw badRequest("A sheet measurement cannot also send geom.");
+  }
+  const sheetGeom = parseSheetGeom(body.sheet_geom);
+  if (!sheetGeomMatchesKind(body.kind, sheetGeom)) {
+    throw badRequest("The geometry does not match the measurement kind.");
+  }
+  if (body.kind !== "count" && body.count !== undefined && body.count !== null) {
+    throw badRequest("Only a count measurement has a count.");
+  }
+  if (body.kind !== "area" && body.deductions !== undefined && body.deductions.length > 0) {
+    throw badRequest("Only an area measurement has deductions.");
+  }
+  const deductions =
+    body.kind === "area" ? (body.deductions ?? []).map((hole) => parseSheetGeom(hole)) : [];
+  return {
+    id: body.id,
+    takeoffItemId: body.takeoff_item_id,
+    kind: body.kind,
+    sheetId: body.sheet_id,
+    sheetGeom,
+    curves: parseSheetCurves(body.sheet_curves ?? []),
+    deductions,
+    source: body.source ?? "manual",
+    label: emptyLabel(body.label),
+    count: body.kind === "count" ? (body.count ?? null) : null,
+    confidence: body.confidence ?? null,
+  };
+}
+
+function presentSheetFeature(feature: StoredSheetFeature) {
+  const area = feature.kind === "area" ? feature.value_m2 : null;
+  const length = feature.kind === "length" ? feature.value_m : null;
+  const deductions = Array.isArray(feature.deductions) ? feature.deductions : [];
+  return {
+    type: "Feature" as const,
+    id: feature.id,
+    geometry: feature.geometry,
+    properties: {
+      takeoff_item_id: feature.takeoff_item_id,
+      kind: feature.kind,
+      value_m2: feature.value_m2,
+      value_m: feature.value_m,
+      count: feature.count,
+      source: feature.source,
+      confidence: feature.confidence,
+      label: feature.label,
+      deductions,
+      sheet_id: feature.sheet_id,
+      sheet_curves: feature.sheet_curves,
+      display: {
+        ft2: area ? displayFromMetric(area, "ft2") : null,
+        yd2: area ? displayFromMetric(area, "yd2") : null,
+        acres: area ? displayFromMetric(area, "acre") : null,
+        ft: length ? displayFromMetric(length, "ft") : null,
+      },
+    },
   };
 }
 
@@ -752,8 +833,8 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
     },
     async (request) => {
       return inWorkspace(request, "read", async ({ trx }) => {
-        await getTakeoff(trx, request.params.id);
-        return collection(trx, request.params.id, []);
+        const takeoff = await getTakeoff(trx, request.params.id);
+        return collection(trx, takeoff, []);
       });
     },
   );
@@ -773,6 +854,18 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
     async (request) => {
       return inWorkspace(request, "write", async ({ trx, workspaceId, member }) => {
         const takeoff = await getTakeoff(trx, request.params.id);
+        if (takeoff.kind === "planset") {
+          const features = request.body.features.map((feature) => toSheetInput(feature));
+          await assertSheetItems(trx, features);
+          await upsertSheetFeatures(trx, {
+            workspaceId,
+            memberId: member.id,
+            takeoffId: takeoff.id,
+            takeoffStatus: takeoff.status,
+            features,
+          });
+          return collection(trx, takeoff, []);
+        }
         const features = request.body.features.map((feature) => toInput(feature));
         const corrections = await upsertFeatures(trx, {
           workspaceId,
@@ -780,7 +873,7 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
           takeoff,
           features,
         });
-        return collection(trx, takeoff.id, corrections);
+        return collection(trx, takeoff, corrections);
       });
     },
   );
@@ -1013,13 +1106,37 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
   );
 }
 
+async function assertSheetItems(trx: Trx, features: SheetMeasurementInput[]): Promise<void> {
+  for (const feature of features) {
+    const item = await readTakeoffItem(trx, feature.takeoffItemId);
+    if (!item) {
+      throw notFound("A takeoff item was not found.");
+    }
+    if (item.archived_at) {
+      throw conflict("That takeoff item is archived.");
+    }
+    if (item.measure_kind !== feature.kind) {
+      throw conflict("The measurement kind does not match the takeoff item.");
+    }
+  }
+}
+
 async function collection(
   trx: Trx,
-  takeoffId: string,
+  takeoff: TakeoffRecord,
   corrections: { id: string; reason: "self_intersection"; geometry: StoredFeature["geometry"] }[],
 ) {
-  const features = await listFeatures(trx, takeoffId);
-  const overlaps = await listOverlaps(trx, takeoffId);
+  if (takeoff.kind === "planset") {
+    const features = await listSheetFeatures(trx, takeoff.id);
+    return {
+      type: "FeatureCollection" as const,
+      features: features.map(presentSheetFeature),
+      corrections: [],
+      overlaps: [],
+    };
+  }
+  const features = await listFeatures(trx, takeoff.id);
+  const overlaps = await listOverlaps(trx, takeoff.id);
   return {
     type: "FeatureCollection" as const,
     features: features.map(presentFeature),

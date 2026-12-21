@@ -375,6 +375,215 @@ describe("plan-set sheets", () => {
     expect(other.json().scale_state).toBe("unset");
   });
 
+  it("stores a 5 in by 2 in rectangle as 4,000 ft² and subtracts a cutout", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const item = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Bed", measure_kind: "area", default_unit: "ft2" },
+    });
+    expect(item.statusCode, item.body).toBe(201);
+    const confirmed = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { preset: "1in=20ft", confirm: true },
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+
+    const rectId = createId();
+    const saved = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: {
+        features: [
+          {
+            id: rectId,
+            takeoff_item_id: item.json().id,
+            kind: "area",
+            sheet_id: sheetId,
+            sheet_geom: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [0, 0],
+                  [360, 0],
+                  [360, 144],
+                  [0, 144],
+                  [0, 0],
+                ],
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const rect = saved.json().features[0];
+    expect(Number(rect.properties.display.ft2)).toBeCloseTo(4000, 0);
+
+    const pt = 72 / 20;
+    const cutId = createId();
+    const cut = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: {
+        features: [
+          {
+            id: cutId,
+            takeoff_item_id: item.json().id,
+            kind: "area",
+            sheet_id: sheetId,
+            sheet_geom: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [0, 0],
+                  [40 * pt, 0],
+                  [40 * pt, 25 * pt],
+                  [0, 25 * pt],
+                  [0, 0],
+                ],
+                [
+                  [10, 10],
+                  [10 + 10 * pt, 10],
+                  [10 + 10 * pt, 10 + 5 * pt],
+                  [10, 10 + 5 * pt],
+                  [10, 10],
+                ],
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(cut.statusCode, cut.body).toBe(200);
+    const bed = cut.json().features.find((feature: { id: string }) => feature.id === cutId);
+    expect(Number(bed.properties.display.ft2)).toBeCloseTo(950, 0);
+
+    const curveId = createId();
+    const curved = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: {
+        features: [
+          {
+            id: curveId,
+            takeoff_item_id: item.json().id,
+            kind: "area",
+            sheet_id: sheetId,
+            sheet_geom: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [0, 0],
+                  [72, 0],
+                  [72, 72],
+                  [0, 72],
+                  [0, 0],
+                ],
+              ],
+            },
+            sheet_curves: [{ ring: 0, segment: 1, kind: "quad", controls: [[108, 36]] }],
+          },
+        ],
+      },
+    });
+    expect(curved.statusCode, curved.body).toBe(200);
+    const curve = curved.json().features.find((feature: { id: string }) => feature.id === curveId);
+    expect(curve.geometry.coordinates[0]).toHaveLength(5);
+    expect(curve.properties.sheet_curves).toHaveLength(1);
+    const straight = 72 * 72 * presetScaleUnitsPerPt("1in=20ft") ** 2;
+    expect(Number(curve.properties.value_m2)).toBeGreaterThan(straight);
+  });
+
+  it("refuses sheet writes on unconfirmed, NTS, and final takeoffs", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const item = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Edge", measure_kind: "length", default_unit: "ft" },
+    });
+    expect(item.statusCode, item.body).toBe(201);
+    const body = {
+      features: [
+        {
+          id: createId(),
+          takeoff_item_id: item.json().id,
+          kind: "length",
+          sheet_id: sheetId,
+          sheet_geom: {
+            type: "LineString",
+            coordinates: [
+              [0, 0],
+              [72, 0],
+            ],
+          },
+        },
+      ],
+    };
+    const unconfirmed = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: body,
+    });
+    expect(unconfirmed.statusCode, unconfirmed.body).toBe(409);
+
+    await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { preset: "1in=20ft", confirm: true },
+    });
+    await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { nts: true },
+    });
+    const nts = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: { features: [{ ...body.features[0], id: createId() }] },
+    });
+    expect(nts.statusCode, nts.body).toBe(409);
+
+    await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { nts: false },
+    });
+    await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "in_review" },
+    });
+    await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoffId}`,
+      headers: headers(),
+      payload: { status: "final" },
+    });
+    const frozen = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: { features: [{ ...body.features[0], id: createId() }] },
+    });
+    expect(frozen.statusCode, frozen.body).toBe(409);
+  });
+
   it("refuses a sheet from another workspace", async () => {
     const takeoffId = await createPlansetTakeoff();
     const [sheetId] = await insertSheets(takeoffId, 1);

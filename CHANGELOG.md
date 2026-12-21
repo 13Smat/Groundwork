@@ -2,10 +2,17 @@
 
 ## Unreleased
 
+### Plan-set sheet markup
+
+- A confirmed plan sheet stores areas, lengths, and counts as `sheet_geom` with `sheet_id`. Migration `0021_sheet_measurement.sql`. ADR 0027. Curve control points stay in `sheet_curves`. The server flattens those curves, subtracts cutouts, and writes metric quantities from `scale_units_per_pt`.
+- The office viewer draws polygons, cutouts, curves, polylines, and count markers on the pdf.js canvas. Shift locks 45 degrees. Backspace, Enter, Escape, Space, and Delete match the sheet shortcut list. Snap hits drawing lines on vector sheets and existing measurements on every sheet. Alt inverts snap while held.
+- Sheet writes return 409 when the takeoff is final, the sheet scale is not confirmed, or the sheet is NTS. Reopening a final plan-set takeoff copies its sheets onto the new version.
+- Pan and zoom on a synthetic 80-page ARCH E set (36 in × 48 in) measured a median of 238 ms and a p95 of 309 ms across 12 samples. The budget is 1,500 ms.
+
 ### Plan-set sheets and scale calibration
 
 - A plan-set takeoff stores each PDF page as a `planset_sheet`. Migration `0020_planset_sheet.sql`. ADR 0026. Processing runs in our worker with pdf.js. Password-protected PDFs are rejected. The office viewer loads the PDF from our API, shows thumbnails and a scale badge, and keeps measuring blocked until the sheet scale is confirmed and the sheet is not NTS.
-- Scale can be set by two-point calibration, a title-block preset, or a text-layer suggestion. Calibration confirms the sheet. A second-dimension check stores the variance and warns above 2%. Apply-to-sheets copies scale and leaves each target unverified unless that sheet is confirmed in the same dialog. Changing a confirmed scale asks first and returns before and after totals. Drawing, totals, and estimate prefill stay in later tickets.
+- Scale can be set by two-point calibration, a title-block preset, or a text-layer suggestion. Calibration confirms the sheet. A second-dimension check stores the variance and warns above 2%. Apply-to-sheets copies scale and leaves each target unverified unless that sheet is confirmed in the same dialog. Changing a confirmed scale asks first and returns before and after totals. Drawing landed in the sheet markup slice. Cross-sheet totals and estimate prefill stay in later tickets.
 - Calibration, the second-dimension check, and apply-to-sheets return 409 on a final takeoff, the same read-only rule as `PATCH /sheets/:id`.
 
 ### GitHub Issues tracking

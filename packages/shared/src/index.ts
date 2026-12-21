@@ -111,6 +111,21 @@ export {
   type SheetQuantity,
 } from "./planset-scale.js";
 export {
+  CURVE_STEPS,
+  applySheetCutouts,
+  flattenSheetGeom,
+  orthoPoint,
+  quantityFromSheetMarkup,
+  sheetGeomTargets,
+  snapSheetPoint,
+  type SheetCurve,
+  type SheetPoint,
+  type SnapTarget,
+  moveSheetVertex,
+  pointInSheetGeom,
+  translateSheetGeom,
+} from "./sheet-geom.js";
+export {
   ESTIMATE_STATUSES,
   FlaggedEstimateError,
   IllegalEstimateTransitionError,

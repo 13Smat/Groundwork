@@ -19,6 +19,7 @@ describe("migration files", () => {
       "0018_member_role_invoker.sql",
       "0019_field_quantity.sql",
       "0020_planset_sheet.sql",
+      "0021_sheet_measurement.sql",
     ]);
   });
 });

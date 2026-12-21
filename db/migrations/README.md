@@ -27,3 +27,7 @@ A new tenant table enables and forces row level security in its own migration, g
 `0019_field_quantity.sql` lets a takeoff be `field` and lets a measurement omit geometry when the quantity was typed. ADR 0025.
 
 `0018_member_role_invoker.sql` replaces `member_fill_role_id` as `SECURITY INVOKER`. System roles stay readable on `role_read`. Role writes do not match `workspace_id is null`. It also replaces the imagery admin policies from `0004`: `app.imagery_admin` can read a global row or the caller's row, and can insert or update only the caller's row. An ingest job is visible only in the caller's workspace. Global fixture rows stay the migration owner's inserts. ADR 0023.
+
+`0020_planset_sheet.sql` adds `planset_sheet` and the takeoff plan-set columns. ADR 0026.
+
+`0021_sheet_measurement.sql` adds `measurement.sheet_id`, `sheet_geom`, and `sheet_curves`. A drawn sheet row has no `geom`. Writes need a confirmed scale and a sheet that is not NTS. ADR 0027.

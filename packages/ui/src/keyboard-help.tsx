@@ -20,7 +20,9 @@ export function KeyboardHelp() {
           <li>
             On a takeoff, the drawing tool radios choose select, polygon, line, point, or the
             measure ruler. Finish shape or Enter completes the shape. The ruler is not saved.
-            Quantity summary opens the totals.
+            Quantity summary opens the totals. On a plan sheet, Shift locks 45 degrees, Backspace
+            removes the last vertex, Enter finishes, Escape cancels, Space or middle-drag pans, and
+            Delete removes the selection.
           </li>
         </ul>
         <DialogClose asChild>

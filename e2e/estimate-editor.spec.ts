@@ -128,9 +128,14 @@ test("create an estimate, override a variable, sync quantities, and mark ready",
   if (!aggregate) {
     throw new Error("Aggregate base was not in the starter pack.");
   }
+  const job = (await call(page, `/jobs/${jobId}`)) as { location_id: string };
   const takeoff = (await call(page, `/jobs/${jobId}/takeoffs`, {
     method: "POST",
-    body: { kind: "planset" },
+    body: {
+      kind: "aerial",
+      location_id: job.location_id,
+      imagery_capture_id: "018f5a00-0000-7000-8000-000000000101",
+    },
   })) as { id: string };
   await call(page, `/takeoffs/${takeoff.id}/measurements`, {
     method: "PUT",

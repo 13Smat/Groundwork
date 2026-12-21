@@ -61,6 +61,8 @@ export type StoredFeature = {
   label: string | null;
   deductions: unknown;
   geometry: GeoJsonGeometry;
+  sheet_id?: string | null;
+  sheet_curves?: unknown[];
 };
 
 export type MeasurementCorrection = {
@@ -146,6 +148,12 @@ function rethrowTakeoff(error: unknown): never {
     text.includes("measurements on a final takeoff")
   ) {
     throw conflict("A final takeoff is read-only. Reopen it to draft a new version.");
+  }
+  if (text.includes("NTS sheet")) {
+    throw conflict("This sheet is marked not to scale. Measuring stays blocked.");
+  }
+  if (text.includes("confirmed sheet scale")) {
+    throw conflict("Confirm the sheet scale before measuring.");
   }
   if (text.includes("illegal takeoff transition")) {
     throw conflict("That takeoff status change is not allowed.");
@@ -533,22 +541,65 @@ export async function cloneTakeoff(
         ${input.memberId}
       )
     `.execute(trx);
-    const existing = await sql<{ id: string }>`
-      select id::text as id from measurement where takeoff_id = ${input.takeoff.id}::uuid
+    const sheetMap = new Map<string, string>();
+    if (input.takeoff.kind === "planset") {
+      await sql`
+        update takeoff
+        set
+          planset_file_id = src.planset_file_id,
+          planset_status = src.planset_status,
+          planset_error = src.planset_error
+        from takeoff src
+        where takeoff.id = ${id}::uuid
+          and src.id = ${input.takeoff.id}::uuid
+      `.execute(trx);
+      const sheets = await sql<{ id: string }>`
+        select id::text as id from planset_sheet where takeoff_id = ${input.takeoff.id}::uuid
+      `.execute(trx);
+      for (const sheet of sheets.rows) {
+        const nextId = createId();
+        sheetMap.set(sheet.id, nextId);
+        await sql`
+          insert into planset_sheet (
+            id, workspace_id, takeoff_id, file_id, page_index, name, width_pt, height_pt,
+            rotation, user_unit, page_kind, status, scale_state, scale_units_per_pt, scale_source,
+            title_block_scale, title_block_scales, mixed_scale, nts, scale_check_delta_pct,
+            scale_checked_at, thumbnail_key, error, created_by
+          )
+          select
+            ${nextId}::uuid, workspace_id, ${id}::uuid, file_id, page_index, name, width_pt, height_pt,
+            rotation, user_unit, page_kind, status, scale_state, scale_units_per_pt, scale_source,
+            title_block_scale, title_block_scales, mixed_scale, nts, scale_check_delta_pct,
+            scale_checked_at, thumbnail_key, error, ${input.memberId}
+          from planset_sheet
+          where id = ${sheet.id}::uuid
+        `.execute(trx);
+      }
+    }
+    const existing = await sql<{ id: string; sheet_id: string | null }>`
+      select id::text as id, sheet_id::text as sheet_id
+      from measurement
+      where takeoff_id = ${input.takeoff.id}::uuid
     `.execute(trx);
     if (existing.rows.length > 0) {
-      const mapping = existing.rows.map((row) => ({ old_id: row.id, new_id: createId() }));
+      const mapping = existing.rows.map((row) => ({
+        old_id: row.id,
+        new_id: createId(),
+        new_sheet_id: row.sheet_id ? (sheetMap.get(row.sheet_id) ?? row.sheet_id) : null,
+      }));
       await sql`
         insert into measurement (
-          id, workspace_id, takeoff_id, takeoff_item_id, kind, geom,
-          value_m2, value_m, count, source, confidence, label, deductions, created_by
+          id, workspace_id, takeoff_id, takeoff_item_id, kind, geom, sheet_id, sheet_geom,
+          sheet_curves, value_m2, value_m, count, source, confidence, label, deductions, created_by
         )
         select
           u.new_id, m.workspace_id, ${id}::uuid, m.takeoff_item_id, m.kind, m.geom,
+          u.new_sheet_id, m.sheet_geom, m.sheet_curves,
           m.value_m2, m.value_m, m.count, m.source, m.confidence, m.label, m.deductions,
           ${input.memberId}
         from measurement m
-        join jsonb_to_recordset(${JSON.stringify(mapping)}::jsonb) as u(old_id uuid, new_id uuid)
+        join jsonb_to_recordset(${JSON.stringify(mapping)}::jsonb)
+          as u(old_id uuid, new_id uuid, new_sheet_id uuid)
           on u.old_id = m.id
       `.execute(trx);
     }
@@ -1016,12 +1067,16 @@ export async function summarize(trx: Trx, takeoffId: string): Promise<SummaryIte
       case when ti.measure_kind = 'length' then sum(m.value_m)::text else null end as sum_m,
       case
         when ti.measure_kind = 'area'
-          then ST_Area(ST_UnaryUnion(ST_Collect(m.geom))::geography)::numeric(14, 4)::text
+          then ST_Area(
+            ST_UnaryUnion(ST_Collect(m.geom) filter (where m.geom is not null))::geography
+          )::numeric(14, 4)::text
         else null
       end as union_m2,
       case
         when ti.measure_kind = 'length'
-          then ST_Length(ST_UnaryUnion(ST_Collect(m.geom))::geography)::numeric(14, 4)::text
+          then ST_Length(
+            ST_UnaryUnion(ST_Collect(m.geom) filter (where m.geom is not null))::geography
+          )::numeric(14, 4)::text
         else null
       end as union_m,
       case when ti.measure_kind = 'count' then sum(m.count)::int else null end as count

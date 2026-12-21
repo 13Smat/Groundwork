@@ -929,7 +929,9 @@ describe("imagery row level security", () => {
   });
 });
 
-type FixtureIds = Record<TenantTable, { a: string; b: string }>;
+type FixtureIds = Record<TenantTable, { a: string; b: string }> & {
+  sheetMeasurement: { a: string; b: string };
+};
 
 async function insertFixtures(workspaceA: string, workspaceB: string): Promise<FixtureIds> {
   const ids: FixtureIds = {
@@ -946,6 +948,7 @@ async function insertFixtures(workspaceA: string, workspaceB: string): Promise<F
     job_file: { a: createId(), b: createId() },
     takeoff: { a: createId(), b: createId() },
     measurement: { a: createId(), b: createId() },
+    sheetMeasurement: { a: createId(), b: createId() },
     estimate: { a: createId(), b: createId() },
     line_item: { a: createId(), b: createId() },
     detection_run: { a: createId(), b: createId() },
@@ -1203,6 +1206,30 @@ async function insertFixtures(workspaceA: string, workspaceB: string): Promise<F
       ids.file.b,
     ],
   );
+  await pool.query(
+    `insert into measurement (
+       id, workspace_id, takeoff_id, takeoff_item_id, kind, geom, sheet_id, sheet_geom,
+       value_m2, source
+     ) values
+       ($1, $2, $3, $4, 'area', null, $5,
+        ST_SetSRID(ST_GeomFromText('POLYGON((0 0, 360 0, 360 144, 0 144, 0 0))'), 0),
+        1, 'manual'),
+       ($6, $7, $8, $9, 'area', null, $10,
+        ST_SetSRID(ST_GeomFromText('POLYGON((0 0, 72 0, 72 72, 0 72, 0 0))'), 0),
+        1, 'manual')`,
+    [
+      ids.sheetMeasurement.a,
+      workspaceA,
+      ids.takeoff.a,
+      takeoffItem.a,
+      ids.planset_sheet.a,
+      ids.sheetMeasurement.b,
+      workspaceB,
+      ids.takeoff.b,
+      takeoffItem.b,
+      ids.planset_sheet.b,
+    ],
+  );
   return ids;
 }
 
@@ -1355,6 +1382,10 @@ describe("takeoff row level security", () => {
         "select id::text as id from measurement where id = any($1::uuid[]) order by id",
         [[ids.measurement.a, ids.measurement.b]],
       );
+      const sheetMeasurements = await app.query<{ id: string }>(
+        "select id::text as id from measurement where id = any($1::uuid[]) order by id",
+        [[ids.sheetMeasurement.a, ids.sheetMeasurement.b]],
+      );
       await expect(
         app.query(
           `insert into takeoff (
@@ -1367,6 +1398,7 @@ describe("takeoff row level security", () => {
 
       expect(takeoffs.rows.map((row) => row.id)).toEqual([ids.takeoff.a]);
       expect(measurements.rows.map((row) => row.id)).toEqual([ids.measurement.a]);
+      expect(sheetMeasurements.rows.map((row) => row.id)).toEqual([ids.sheetMeasurement.a]);
       await expect(auth.query("select id from takeoff")).rejects.toThrow(/permission denied/i);
       await expect(auth.query("select id from measurement")).rejects.toThrow(/permission denied/i);
     } finally {
