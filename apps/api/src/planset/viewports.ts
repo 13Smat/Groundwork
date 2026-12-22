@@ -526,6 +526,14 @@ export async function registerViewportRoutes(
           .select(["storage_key"])
           .where("id", "=", sheet.file_id)
           .executeTakeFirst();
+        if (sheet.page_kind !== "vector") {
+          throw new ProblemError({
+            status: 422,
+            title: "Unprocessable Content",
+            detail:
+              "A scanned or mixed sheet cannot be painted on the server. pdf.js image paints crash the Node canvas. Export the sheet from the office page, which draws the scan in the browser.",
+          });
+        }
         if (!file) {
           throw notFound("That plan PDF is not in storage.");
         }

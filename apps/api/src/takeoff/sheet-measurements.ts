@@ -406,15 +406,17 @@ export async function recomputeSheetMeasurements(
   `.execute(trx);
   for (const row of rows.rows) {
     const geom = asGeom(JSON.parse(row.geojson) as unknown);
-    const chosen = scaleFor(geom, scaleUnitsPerPt, regions);
     if (row.kind === "count") {
+      const choice = chooseScaleRegion(sheetAnchor(geom), regions);
+      const viewportId = choice.status === "sheet" ? null : choice.id;
       await sql`
         update measurement
-        set viewport_id = ${chosen.viewportId}::uuid
+        set viewport_id = ${viewportId}::uuid
         where id = ${row.id}::uuid
       `.execute(trx);
       continue;
     }
+    const chosen = scaleFor(geom, scaleUnitsPerPt, regions);
     const curves = asCurves(row.sheet_curves);
     const quantity = quantityFromSheetMarkup(geom, chosen.scale, curves);
     await sql`

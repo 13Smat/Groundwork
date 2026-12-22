@@ -35,15 +35,22 @@ const COLUMNS: (keyof CsvRow)[] = [
   "label",
 ];
 
-function cell(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replaceAll('"', '""')}"`;
+const NUMERIC_COLUMNS = new Set<keyof CsvRow>(["page", "quantity", "depth_override_in"]);
+
+/** Text cells that start with a formula trigger are prefixed so a spreadsheet stores them as text. */
+export function formatCsvCell(value: string, column: keyof CsvRow | string): string {
+  let text = value;
+  if (!NUMERIC_COLUMNS.has(column as keyof CsvRow) && /^[=+\-@]/.test(text)) {
+    text = `'${text}`;
   }
-  return value;
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replaceAll('"', '""')}"`;
+  }
+  return text;
 }
 
 function line(row: CsvRow): string {
-  return COLUMNS.map((column) => cell(row[column])).join(",");
+  return COLUMNS.map((column) => formatCsvCell(row[column], column)).join(",");
 }
 
 function totalQuantity(item: SummaryItem): { quantity: string; unit: string } {

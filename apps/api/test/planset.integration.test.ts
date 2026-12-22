@@ -1686,6 +1686,97 @@ describe("scale regions, depth, and measurement export", () => {
     expect(copied.rows[0]?.viewport_id).toBeTruthy();
     expect(copied.rows[0]?.viewport_id).not.toBe(copied.rows[0]?.old_viewport);
   });
+
+  it("returns 422 for a scanned sheet instead of a blank image", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    await processPdf(takeoffId, rasterSheetPdf());
+    const listed = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/sheets`,
+      headers: headers(),
+    });
+    expect(listed.statusCode, listed.body).toBe(200);
+    const sheet = listed.json().sheets[0] as { id: string; page_kind: string };
+    expect(sheet.page_kind).toBe("raster");
+    const exported = await requireApp().inject({
+      method: "GET",
+      url: `/sheets/${sheet.id}/export?format=png`,
+      headers: headers(),
+    });
+    expect(exported.statusCode, exported.body).toBe(422);
+    expect(exported.headers["content-type"]).toContain("application/problem+json");
+    expect(exported.json().detail).toMatch(/office page/);
+    expect(exported.body.startsWith("\x89PNG")).toBe(false);
+  });
+
+  it("recomputes a count inside a not-to-scale region", async () => {
+    const takeoffId = await createPlansetTakeoff();
+    const [sheetId] = await insertSheets(takeoffId, 1);
+    const item = await requireApp().inject({
+      method: "POST",
+      url: "/takeoff-items",
+      headers: headers(),
+      payload: { name: "Trees", measure_kind: "count", default_unit: "ea" },
+    });
+    expect(item.statusCode, item.body).toBe(201);
+    const confirmed = await requireApp().inject({
+      method: "PATCH",
+      url: `/sheets/${sheetId}`,
+      headers: headers(),
+      payload: { preset: "1in=20ft", confirm: true },
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    const region = await requireApp().inject({
+      method: "POST",
+      url: `/sheets/${sheetId}/viewports`,
+      headers: headers(),
+      payload: { name: "Detail", min_x: 0, min_y: 0, max_x: 200, max_y: 200 },
+    });
+    expect(region.statusCode, region.body).toBe(201);
+    const scaled = await requireApp().inject({
+      method: "PATCH",
+      url: `/viewports/${region.json().id}`,
+      headers: headers(),
+      payload: { preset: "1in=10ft", confirm: true },
+    });
+    expect(scaled.statusCode, scaled.body).toBe(200);
+    const countId = createId();
+    const saved = await requireApp().inject({
+      method: "PUT",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+      payload: {
+        features: [
+          {
+            id: countId,
+            takeoff_item_id: item.json().id,
+            kind: "count",
+            sheet_id: sheetId,
+            sheet_geom: { type: "Point", coordinates: [40, 40] },
+          },
+        ],
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const blocked = await requireApp().inject({
+      method: "PATCH",
+      url: `/viewports/${region.json().id}`,
+      headers: headers(),
+      payload: { nts: true, confirm_recalc: true },
+    });
+    expect(blocked.statusCode, blocked.body).toBe(200);
+    const listed = await requireApp().inject({
+      method: "GET",
+      url: `/takeoffs/${takeoffId}/measurements`,
+      headers: headers(),
+    });
+    const feature = listed.json().features[0] as {
+      properties: { kind: string; viewport_id: string | null; count: number | null };
+    };
+    expect(feature.properties.kind).toBe("count");
+    expect(feature.properties.count).toBe(1);
+    expect(feature.properties.viewport_id).toBe(region.json().id);
+  });
 });
 
 async function measurementCount(takeoffId: string): Promise<number> {

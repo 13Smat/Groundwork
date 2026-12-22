@@ -7,6 +7,7 @@ import { SheetMarkup } from "./sheet-markup";
 
 vi.mock("../session", () => ({
   api: vi.fn(async () => ({ features: [] })),
+  apiBlob: vi.fn(),
 }));
 
 afterEach(() => {
@@ -229,5 +230,39 @@ describe("sheet markup shortcuts", () => {
     expect(screen.getByText(/^Drive/)).toBeTruthy();
     expect(await screen.findByText(/depth 4 in/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Scale region" })).toBeTruthy();
+  });
+
+  it("shows the API error when a scale region rename fails", async () => {
+    vi.mocked(api).mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        throw new Error("That scale region was not found.");
+      }
+      if (String(path).includes("/viewports")) {
+        return {
+          viewports: [
+            {
+              id: "v-untitled",
+              name: "Untitled region",
+              min_x: "0",
+              min_y: "0",
+              max_x: "10",
+              max_y: "10",
+              priority: 0,
+              scale_state: "unset",
+              scale_units_per_pt: null,
+              nts: false,
+            },
+          ],
+        };
+      }
+      return { features: [] };
+    });
+    renderMarkup();
+    expect(await screen.findByText(/Untitled region/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "That scale region was not found.",
+    );
   });
 });

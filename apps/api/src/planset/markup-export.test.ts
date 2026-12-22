@@ -1,8 +1,8 @@
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { describe, expect, it } from "vitest";
 
-import { buildPlanPdf } from "./pdf-fixture.js";
-import { renderMarkedSheet } from "./markup-export.js";
+import { buildPlanPdf, rasterSheetPdf } from "./pdf-fixture.js";
+import { renderMarkedSheet, UnpaintableSheetError } from "./markup-export.js";
 
 describe("marked sheet export", () => {
   it("draws a scale region on a PNG and embeds that image in a PDF", async () => {
@@ -60,5 +60,21 @@ describe("marked sheet export", () => {
     expect(document).toContain("/Type /Page");
     expect(document).toContain("/Filter /DCTDecode");
     expect(rendered.pdf.includes(Buffer.from([0xff, 0xd8]))).toBe(true);
+  });
+
+  it("refuses a scanned sheet instead of returning a blank page", async () => {
+    const input = {
+      pdf: rasterSheetPdf(),
+      pageIndex: 0,
+      pageKind: "raster" as const,
+      widthPt: 612,
+      heightPt: 792,
+      regions: [],
+      markups: [],
+    };
+    await expect(renderMarkedSheet(input)).rejects.toBeInstanceOf(UnpaintableSheetError);
+    await expect(
+      renderMarkedSheet({ ...input, pageKind: "mixed", pdf: buildPlanPdf([{ kind: "mixed" }]) }),
+    ).rejects.toThrow(/office page/);
   });
 });

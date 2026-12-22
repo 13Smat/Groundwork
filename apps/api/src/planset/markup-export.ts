@@ -7,6 +7,16 @@ import { ensurePdfWorker, getDocument, nodeDocumentParams } from "./pdfjs.js";
 const MAX_SIDE = 1600;
 const REGION = { r: 11, g: 110, b: 79 };
 
+/** pdf.js image paints crash the Node canvas. ADR 0026 and ADR 0030. */
+export class UnpaintableSheetError extends Error {
+  constructor(pageKind: string) {
+    super(
+      `A ${pageKind} sheet cannot be painted on the server. Export it from the office page, which draws the sheet in the browser.`,
+    );
+    this.name = "UnpaintableSheetError";
+  }
+}
+
 export type MarkupRegion = {
   name: string;
   minX: number;
@@ -53,13 +63,13 @@ async function paintPage(
   const context = canvas.getContext("2d");
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, width, height);
+  if (input.pageKind !== "vector") {
+    throw new UnpaintableSheetError(input.pageKind);
+  }
   const flip = (x: number, y: number): Point => ({
     x: x * scale,
     y: height - y * scale,
   });
-  if (input.pageKind !== "vector") {
-    return { canvas, toCanvas: flip };
-  }
   try {
     ensurePdfWorker();
     const doc = await getDocument(nodeDocumentParams(new Uint8Array(input.pdf))).promise;

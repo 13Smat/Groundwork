@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { rasterSheetPdf } from "../apps/api/src/planset/pdf-fixture";
 import { archESetPdf, calibrationSheetPdf } from "./planset-pdf";
 import { skipOnboarding } from "./session";
 
@@ -209,9 +210,70 @@ test("a scale region changes the measured area and the list shows every region",
   expect(measurement?.split(",")[7]).toBe(total?.split(",")[7]);
 
   const pngDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export sheet" }).click();
+  await page.getByRole("button", { name: "Export sheet", exact: true }).click();
   const png = readFileSync(await (await pngDownload).path());
   expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+});
+
+async function pngHasScanColor(page: Page, file: string): Promise<boolean> {
+  const bytes = readFileSync(file).toString("base64");
+  return page.evaluate(async (b64) => {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("The export was not a PNG."));
+      image.src = `data:image/png;base64,${b64}`;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      return false;
+    }
+    context.drawImage(image, 0, 0);
+    const data = context.getImageData(0, 0, image.width, image.height).data;
+    for (let index = 0; index < data.length; index += 4) {
+      const red = data[index] ?? 255;
+      const green = data[index + 1] ?? 255;
+      const blue = data[index + 2] ?? 255;
+      if (red > 150 && green < 100 && blue < 100) {
+        return true;
+      }
+    }
+    return false;
+  }, bytes);
+}
+
+test("a scanned sheet exports its image from the browser", async ({ page }) => {
+  await signUp(page, "Scan Owner");
+  await createJob(page);
+  await page.getByRole("tab", { name: "Takeoffs" }).click();
+  await page.getByRole("button", { name: "Plan-set takeoff" }).click();
+  await page.getByLabel("Plan PDF").setInputFiles({
+    name: "scan.pdf",
+    mimeType: "application/pdf",
+    buffer: rasterSheetPdf(),
+  });
+  await expect(page.getByRole("heading", { name: "Sheet 1" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Sheet ready")).toBeVisible();
+  const surface = page.getByLabel("Sheet drawing surface");
+  await page.getByRole("button", { name: "Scale region" }).click();
+  await clickFraction(surface, 0.15, 0.2);
+  await clickFraction(surface, 0.7, 0.7);
+  await expect(
+    page.getByRole("list", { name: "Scale regions" }).getByText("Untitled region"),
+  ).toBeVisible();
+
+  const pngDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export sheet", exact: true }).click();
+  const png = await (await pngDownload).path();
+  expect(await pngHasScanColor(page, png)).toBe(true);
+
+  const pdfDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export sheet PDF" }).click();
+  const pdf = readFileSync(await (await pdfDownload).path());
+  expect(pdf.subarray(0, 5).toString("utf8")).toBe("%PDF-");
 });
 
 test("records pan and zoom timings on a synthetic 80-page ARCH E set", async ({ page }) => {

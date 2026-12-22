@@ -31,6 +31,14 @@ import {
 import { api, apiBlob } from "../session";
 import { itemColor } from "./quantities";
 import { ScaleRegionList, type ScaleRegionView } from "./scale-regions";
+import {
+  canvasJpeg,
+  downloadBlob,
+  jpegPdf,
+  paintMarkedSheet,
+  type ExportMarkup,
+  type ExportRegion,
+} from "./sheet-export";
 import type { MeasureKind, TakeoffItemRow } from "./types";
 
 export type SheetFeature = {
@@ -796,15 +804,78 @@ export function SheetMarkup({
     setRegionTick((tick) => tick + 1);
   }
 
+  function exportScene(): { regions: ExportRegion[]; markups: ExportMarkup[] } | null {
+    if (!viewport) {
+      return null;
+    }
+    const toView = (point: SheetPoint): [number, number] => {
+      const view = viewport.convertToViewportPoint(point[0], point[1]);
+      return [view[0] ?? 0, view[1] ?? 0];
+    };
+    const boxes: ExportRegion[] = regions.map((region) => {
+      const a = toView([Number(region.min_x), Number(region.max_y)]);
+      const b = toView([Number(region.max_x), Number(region.min_y)]);
+      return {
+        name: region.name,
+        x: Math.min(a[0], b[0]),
+        y: Math.min(a[1], b[1]),
+        width: Math.abs(b[0] - a[0]),
+        height: Math.abs(b[1] - a[1]),
+      };
+    });
+    const markups: ExportMarkup[] = features
+      .filter((feature) => !hiddenItemIds?.has(feature.itemId))
+      .map((feature) => {
+        const flat = flattenSheetGeom(feature.geom, feature.curves);
+        if (flat.type === "Point") {
+          return { label: feature.kind, point: toView(flat.coordinates), rings: [], closed: false };
+        }
+        const rings = (flat.type === "Polygon" ? flat.coordinates : [flat.coordinates]).map(
+          (ring) => ring.map((point) => toView(point)),
+        );
+        return { label: feature.kind, point: null, rings, closed: flat.type === "Polygon" };
+      });
+    return { regions: boxes, markups };
+  }
+
+  async function exportSheet(format: "png" | "pdf"): Promise<void> {
+    const canvas = surfaceRef.current?.querySelector("canvas");
+    const scene = exportScene();
+    if (!(canvas instanceof HTMLCanvasElement) || canvas.width === 0 || !scene) {
+      setError("The sheet is not drawn yet.");
+      return;
+    }
+    try {
+      const painted = paintMarkedSheet(canvas, scene);
+      if (format === "png") {
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          painted.toBlob((value) => {
+            if (!value) {
+              reject(new Error("Could not encode the sheet."));
+              return;
+            }
+            resolve(value);
+          }, "image/png");
+        });
+        downloadBlob(blob, "sheet.png");
+        return;
+      }
+      const jpeg = await canvasJpeg(painted);
+      const pdf = jpegPdf(jpeg, painted.width, painted.height);
+      const bytes = pdf.buffer.slice(
+        pdf.byteOffset,
+        pdf.byteOffset + pdf.byteLength,
+      ) as ArrayBuffer;
+      downloadBlob(new Blob([bytes], { type: "application/pdf" }), "sheet.pdf");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not export the sheet.");
+    }
+  }
+
   async function downloadExport(path: string, filename: string): Promise<void> {
     try {
       const blob = await apiBlob(path);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, filename);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not export.");
     }
@@ -945,12 +1016,11 @@ export function SheetMarkup({
         >
           Scale region
         </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => void downloadExport(`/sheets/${sheetId}/export?format=png`, "sheet.png")}
-        >
+        <Button type="button" variant="secondary" onClick={() => void exportSheet("png")}>
           Export sheet
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => void exportSheet("pdf")}>
+          Export sheet PDF
         </Button>
         <Button
           type="button"
@@ -1190,27 +1260,39 @@ export function SheetMarkup({
       <ScaleRegionList
         regions={regions}
         onRename={async (id, name) => {
-          await api(`/viewports/${id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ name }),
-          });
-          reloadRegions();
+          try {
+            await api(`/viewports/${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ name }),
+            });
+            reloadRegions();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not rename that scale region.");
+          }
         }}
         onDelete={async (id) => {
-          await api(`/viewports/${id}`, { method: "DELETE" });
-          reloadRegions();
+          try {
+            await api(`/viewports/${id}`, { method: "DELETE" });
+            reloadRegions();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not delete that scale region.");
+          }
         }}
         onPreset={async (id, preset, confirmed) => {
-          await api(`/viewports/${id}`, {
-            method: "PATCH",
-            body: JSON.stringify({
-              preset,
-              confirm: true,
-              ...(confirmed ? { confirm_recalc: true } : {}),
-            }),
-          });
-          reloadRegions();
-          onSaved?.();
+          try {
+            await api(`/viewports/${id}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                preset,
+                confirm: true,
+                ...(confirmed ? { confirm_recalc: true } : {}),
+              }),
+            });
+            reloadRegions();
+            onSaved?.();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not set that scale.");
+          }
         }}
         onCalibrate={(id) => {
           setCalibrate({ id, points: [] });
