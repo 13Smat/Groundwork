@@ -3,6 +3,7 @@ import {
   isMaterialsTaxCode,
   linesFromGroups,
   priceFromCost,
+  depthWeightedCanonical,
   priceRecipeComponent,
   roundQty,
   sumQuantities,
@@ -1717,5 +1718,145 @@ describe("plan-set estimate prefill", () => {
     expect(syncedMulch?.flagged).toBe(true);
     expect(mobilization?.price_cents).toBe(15000);
     expect(mobilization?.measurement_ids).toEqual([]);
+  });
+});
+
+describe("per-measurement depth", () => {
+  it("changes the depth recipe quantity for the overridden measurement only", async () => {
+    const itemId = await createTakeoffItem("Depth bed");
+    const material = await createCatalog("Depth mix", "ton", 1000);
+    const recipe = await requireApp().inject({
+      method: "POST",
+      url: "/cost-recipes",
+      headers: headers(owner.cookie),
+      payload: {
+        name: "Depth mix",
+        input_unit: "ft2",
+        takeoff_item_id: itemId,
+        variables: { depth_in: "2" },
+        components: [{ catalog_item_id: material.id, qty_formula: "area_ft2 * (depth_in/12)" }],
+      },
+    });
+    expect(recipe.statusCode, recipe.body).toBe(201);
+    const activated = await requireApp().inject({
+      method: "PATCH",
+      url: `/cost-recipes/${recipe.json().id}`,
+      headers: headers(owner.cookie),
+      payload: { status: "active" },
+    });
+    expect(activated.statusCode, activated.body).toBe(200);
+    const job = await createJob();
+    const takeoff = await createAerial(job);
+    const features = await saveAreas(takeoff, [
+      { itemId, widthM: 10, heightM: 10, originLat: 35.7 },
+      { itemId, widthM: 10, heightM: 10, originLat: 35.71 },
+    ]);
+    const created = await requireApp().inject({
+      method: "POST",
+      url: `/jobs/${job.id}/estimates`,
+      headers: headers(owner.cookie),
+      payload: { from_takeoff_id: takeoff },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const before = created.json() as EstimateBody;
+    const line = before.lines[0];
+    expect(line).toBeTruthy();
+    const second = features[1];
+    if (!line || !second) {
+      throw new Error("The depth estimate is missing a line or a measurement.");
+    }
+    const override = await requireApp().inject({
+      method: "PATCH",
+      url: `/measurements/${second.id}`,
+      headers: headers(owner.cookie),
+      payload: { depth_override_in: 4 },
+    });
+    expect(override.statusCode, override.body).toBe(200);
+    const diff = await requireApp().inject({
+      method: "GET",
+      url: `/estimates/${before.id}/quantity-diff`,
+      headers: headers(owner.cookie),
+    });
+    expect(diff.statusCode, diff.body).toBe(200);
+    const changed = (diff.json() as DiffBody).items.find((item) => item.takeoff_item_id === itemId);
+    expect(changed?.change).toBe("changed");
+    const applied = await requireApp().inject({
+      method: "POST",
+      url: `/estimates/${before.id}/apply-quantities`,
+      headers: headers(owner.cookie),
+      payload: {},
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const next = (applied.json() as EstimateBody).lines.find((row) => row.id === line.id);
+    const quantities = features.map((feature) => feature.properties.value_m2 ?? "0");
+    const weighted = depthWeightedCanonical(
+      [
+        { canonicalQty: quantities[0] ?? "0", depthOverrideIn: null },
+        { canonicalQty: quantities[1] ?? "0", depthOverrideIn: "4" },
+      ],
+      "2",
+    );
+    const input = takeoffQuantityForRecipe("area", weighted, "ft2");
+    const priced = priceRecipeComponent({
+      formula: "area_ft2 * (depth_in/12)",
+      componentId: line.recipe_component_id ?? "component",
+      catalogItemId: material.id,
+      unitCostCents: 1000,
+      inputQty: input,
+      inputUnit: "ft2",
+      variables: { depth_in: "2" },
+      overheadPct: "0",
+      markupPct: "0",
+      taxRate: "0",
+      taxable: false,
+      priceOverrideCents: null,
+    });
+    expect(next?.qty).toBe(priced.storedQty);
+    expect(next?.qty).not.toBe(line.qty);
+    const bothDeep = takeoffQuantityForRecipe(
+      "area",
+      depthWeightedCanonical(
+        quantities.map((canonicalQty) => ({ canonicalQty, depthOverrideIn: "4" })),
+        "2",
+      ),
+      "ft2",
+    );
+    const bothPriced = priceRecipeComponent({
+      formula: "area_ft2 * (depth_in/12)",
+      componentId: "other",
+      catalogItemId: material.id,
+      unitCostCents: 1000,
+      inputQty: bothDeep,
+      inputUnit: "ft2",
+      variables: { depth_in: "2" },
+      overheadPct: "0",
+      markupPct: "0",
+      taxRate: "0",
+      taxable: false,
+      priceOverrideCents: null,
+    });
+    expect(next?.qty).not.toBe(bothPriced.storedQty);
+
+    const review = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoff}`,
+      headers: headers(owner.cookie),
+      payload: { status: "in_review" },
+    });
+    expect(review.statusCode, review.body).toBe(200);
+    const final = await requireApp().inject({
+      method: "PATCH",
+      url: `/takeoffs/${takeoff}`,
+      headers: headers(owner.cookie),
+      payload: { status: "final" },
+    });
+    expect(final.statusCode, final.body).toBe(200);
+    const blocked = await requireApp().inject({
+      method: "PATCH",
+      url: `/measurements/${second.id}`,
+      headers: headers(owner.cookie),
+      payload: { depth_override_in: null },
+    });
+    expect(blocked.statusCode, blocked.body).toBe(409);
   });
 });

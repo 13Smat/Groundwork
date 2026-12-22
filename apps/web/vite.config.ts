@@ -1,10 +1,12 @@
-import { createReadStream, cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+
+import { servePdfjsAsset } from "./pdfjs-static";
 
 const api = process.env.VITE_API_PROXY ?? "http://127.0.0.1:3001";
 
@@ -38,14 +40,7 @@ function pdfjsAssets(): Plugin {
     name: "pdfjs-assets",
     configureServer(server) {
       server.middlewares.use("/pdfjs", (req, res, next) => {
-        const rel = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
-        const file = path.normalize(path.join(root, rel));
-        if ((file !== root && !file.startsWith(root + path.sep)) || !existsSync(file)) {
-          next();
-          return;
-        }
-        res.setHeader("content-type", "application/octet-stream");
-        createReadStream(file).pipe(res);
+        servePdfjsAsset(root, req.url, res, next);
       });
     },
     closeBundle() {
@@ -96,6 +91,7 @@ export default defineConfig({
       "/line-items": proxy,
       "/takeoffs": proxy,
       "/sheets": proxy,
+      "/viewports": proxy,
       "/schedule-drafts": proxy,
       "/measurements": proxy,
       "/detections": proxy,

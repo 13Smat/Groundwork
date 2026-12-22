@@ -3404,6 +3404,10 @@
                                 },
                                 "type": "array"
                               },
+                              "depth_override_in": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "display": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -3468,6 +3472,10 @@
                                 "type": "string"
                               },
                               "value_m2": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "viewport_id": {
                                 "nullable": true,
                                 "type": "string"
                               }
@@ -3643,6 +3651,10 @@
                                 },
                                 "type": "array"
                               },
+                              "depth_override_in": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "display": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -3707,6 +3719,10 @@
                                 "type": "string"
                               },
                               "value_m2": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "viewport_id": {
                                 "nullable": true,
                                 "type": "string"
                               }
@@ -11457,6 +11473,71 @@
         "tags": [
           "tenant-header"
         ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "depth_override_in": {
+                    "exclusiveMinimum": true,
+                    "maximum": 1000,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "depth_override_in"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "depth_override_in": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "depth_override_in"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
       }
     },
     "/members/{id}": {
@@ -14904,6 +14985,42 @@
         ]
       }
     },
+    "/sheets/{id}/export": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "enum": [
+                "png",
+                "pdf"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
     "/sheets/{id}/pdf": {
       "get": {
         "parameters": [
@@ -15163,6 +15280,283 @@
         ],
         "responses": {
           "200": {
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/sheets/{id}/viewports": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "viewports": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "max_x": {
+                            "type": "string"
+                          },
+                          "max_y": {
+                            "type": "string"
+                          },
+                          "min_x": {
+                            "type": "string"
+                          },
+                          "min_y": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "nts": {
+                            "type": "boolean"
+                          },
+                          "priority": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "scale_check_delta_pct": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_checked_at": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_source": {
+                            "enum": [
+                              "calibration",
+                              "preset",
+                              "text_suggestion",
+                              "copied"
+                            ],
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "scale_state": {
+                            "enum": [
+                              "unset",
+                              "suggested",
+                              "confirmed"
+                            ],
+                            "type": "string"
+                          },
+                          "scale_units_per_pt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "sheet_id": {
+                            "type": "string"
+                          },
+                          "takeoff_id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "sheet_id",
+                          "takeoff_id",
+                          "name",
+                          "min_x",
+                          "min_y",
+                          "max_x",
+                          "max_y",
+                          "priority",
+                          "scale_state",
+                          "scale_units_per_pt",
+                          "scale_source",
+                          "nts",
+                          "scale_check_delta_pct",
+                          "scale_checked_at"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "viewports"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "max_x": {
+                    "type": "number"
+                  },
+                  "max_y": {
+                    "type": "number"
+                  },
+                  "min_x": {
+                    "type": "number"
+                  },
+                  "min_y": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "priority": {
+                    "maximum": 1000,
+                    "minimum": -1000,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "min_x",
+                  "min_y",
+                  "max_x",
+                  "max_y"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "max_x": {
+                      "type": "string"
+                    },
+                    "max_y": {
+                      "type": "string"
+                    },
+                    "min_x": {
+                      "type": "string"
+                    },
+                    "min_y": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "priority": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sheet_id": {
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sheet_id",
+                    "takeoff_id",
+                    "name",
+                    "min_x",
+                    "min_y",
+                    "max_x",
+                    "max_y",
+                    "priority",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
             "description": "Default Response"
           }
         },
@@ -15993,7 +16387,8 @@
             "schema": {
               "enum": [
                 "geojson",
-                "png"
+                "png",
+                "csv"
               ],
               "type": "string"
             }
@@ -16128,6 +16523,10 @@
                                 },
                                 "type": "array"
                               },
+                              "depth_override_in": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "display": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -16192,6 +16591,10 @@
                                 "type": "string"
                               },
                               "value_m2": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "viewport_id": {
                                 "nullable": true,
                                 "type": "string"
                               }
@@ -16320,6 +16723,13 @@
                           "items": {},
                           "maxItems": 50,
                           "type": "array"
+                        },
+                        "depth_override_in": {
+                          "exclusiveMinimum": true,
+                          "maximum": 1000,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "number"
                         },
                         "geom": {
                           "properties": {
@@ -16504,6 +16914,10 @@
                                 },
                                 "type": "array"
                               },
+                              "depth_override_in": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "display": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -16568,6 +16982,10 @@
                                 "type": "string"
                               },
                               "value_m2": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "viewport_id": {
                                 "nullable": true,
                                 "type": "string"
                               }
@@ -16799,6 +17217,10 @@
                                 },
                                 "type": "array"
                               },
+                              "depth_override_in": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "display": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -16863,6 +17285,10 @@
                                 "type": "string"
                               },
                               "value_m2": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "viewport_id": {
                                 "nullable": true,
                                 "type": "string"
                               }
@@ -18175,6 +18601,25 @@
                             "nullable": true,
                             "type": "integer"
                           },
+                          "depth_overrides": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "depth_override_in": {
+                                  "type": "string"
+                                },
+                                "measurement_id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "measurement_id",
+                                "depth_override_in"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "display": {
                             "additionalProperties": false,
                             "properties": {
@@ -18356,6 +18801,540 @@
                   },
                   "required": [
                     "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/viewports/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "confirm_recalc": {
+                    "type": "boolean"
+                  },
+                  "max_x": {
+                    "type": "number"
+                  },
+                  "max_y": {
+                    "type": "number"
+                  },
+                  "min_x": {
+                    "type": "number"
+                  },
+                  "min_y": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "nts": {
+                    "type": "boolean"
+                  },
+                  "preset": {
+                    "type": "string"
+                  },
+                  "priority": {
+                    "maximum": 1000,
+                    "minimum": -1000,
+                    "type": "integer"
+                  },
+                  "scale_source": {
+                    "enum": [
+                      "calibration",
+                      "preset",
+                      "text_suggestion",
+                      "copied"
+                    ],
+                    "type": "string"
+                  },
+                  "scale_units_per_pt": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "max_x": {
+                      "type": "string"
+                    },
+                    "max_y": {
+                      "type": "string"
+                    },
+                    "min_x": {
+                      "type": "string"
+                    },
+                    "min_y": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "priority": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sheet_id": {
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sheet_id",
+                    "takeoff_id",
+                    "name",
+                    "min_x",
+                    "min_y",
+                    "max_x",
+                    "max_y",
+                    "priority",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/viewports/{id}/calibrate": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm_recalc": {
+                    "type": "boolean"
+                  },
+                  "length": {
+                    "exclusiveMinimum": true,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "unit": {
+                    "enum": [
+                      "ft",
+                      "m"
+                    ],
+                    "type": "string"
+                  },
+                  "x1": {
+                    "type": "number"
+                  },
+                  "x2": {
+                    "type": "number"
+                  },
+                  "y1": {
+                    "type": "number"
+                  },
+                  "y2": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x1",
+                  "y1",
+                  "x2",
+                  "y2",
+                  "length",
+                  "unit"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "max_x": {
+                      "type": "string"
+                    },
+                    "max_y": {
+                      "type": "string"
+                    },
+                    "min_x": {
+                      "type": "string"
+                    },
+                    "min_y": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "priority": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sheet_id": {
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sheet_id",
+                    "takeoff_id",
+                    "name",
+                    "min_x",
+                    "min_y",
+                    "max_x",
+                    "max_y",
+                    "priority",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "tenant-header"
+        ]
+      }
+    },
+    "/viewports/{id}/scale-check": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "length": {
+                    "exclusiveMinimum": true,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "unit": {
+                    "enum": [
+                      "ft",
+                      "m"
+                    ],
+                    "type": "string"
+                  },
+                  "x1": {
+                    "type": "number"
+                  },
+                  "x2": {
+                    "type": "number"
+                  },
+                  "y1": {
+                    "type": "number"
+                  },
+                  "y2": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x1",
+                  "y1",
+                  "x2",
+                  "y2",
+                  "length",
+                  "unit"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "max_x": {
+                      "type": "string"
+                    },
+                    "max_y": {
+                      "type": "string"
+                    },
+                    "measured": {
+                      "type": "number"
+                    },
+                    "min_x": {
+                      "type": "string"
+                    },
+                    "min_y": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nts": {
+                      "type": "boolean"
+                    },
+                    "priority": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "scale_check_delta_pct": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_checked_at": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_source": {
+                      "enum": [
+                        "calibration",
+                        "preset",
+                        "text_suggestion",
+                        "copied"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "scale_state": {
+                      "enum": [
+                        "unset",
+                        "suggested",
+                        "confirmed"
+                      ],
+                      "type": "string"
+                    },
+                    "scale_units_per_pt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sheet_id": {
+                      "type": "string"
+                    },
+                    "takeoff_id": {
+                      "type": "string"
+                    },
+                    "warning": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sheet_id",
+                    "takeoff_id",
+                    "name",
+                    "min_x",
+                    "min_y",
+                    "max_x",
+                    "max_y",
+                    "priority",
+                    "scale_state",
+                    "scale_units_per_pt",
+                    "scale_source",
+                    "nts",
+                    "scale_check_delta_pct",
+                    "scale_checked_at",
+                    "measured",
+                    "warning"
                   ],
                   "type": "object"
                 }

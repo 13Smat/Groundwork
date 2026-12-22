@@ -64,8 +64,10 @@ import {
   type MeasurementInput,
 } from "./geometry.js";
 import { parseSheetCurves, parseSheetGeom, sheetGeomMatchesKind } from "./sheet-geometry.js";
+import { measurementsCsv } from "./measurements-csv.js";
 import {
   listSheetFeatures,
+  setDepthOverride,
   upsertSheetFeatures,
   type SheetMeasurementInput,
   type StoredSheetFeature,
@@ -108,6 +110,8 @@ const featureProperties = z.object({
   deductions: z.array(geometrySchema),
   sheet_id: z.string().nullable().optional(),
   sheet_curves: z.array(z.unknown()).optional(),
+  viewport_id: z.string().nullable().optional(),
+  depth_override_in: z.string().nullable().optional(),
   display: z.object({
     ft2: z.string().nullable(),
     yd2: z.string().nullable(),
@@ -255,6 +259,14 @@ const summarySchema = z.object({
       // Optional in the document so adding the breakdown is not a required-field break.
       // The handler always sends the array. Aerial and field items send [].
       sheets: z.array(summarySheetSchema).optional(),
+      depth_overrides: z
+        .array(
+          z.object({
+            measurement_id: z.string(),
+            depth_override_in: z.string(),
+          }),
+        )
+        .optional(),
       display: z.object({
         sum_ft2: z.string().nullable(),
         sum_yd2: z.string().nullable(),
@@ -377,6 +389,7 @@ const featureBody = z.object({
   label: z.string().max(200).nullable().optional(),
   count: z.number().int().positive().max(1_000_000).nullable().optional(),
   confidence: z.number().min(0).max(1).nullable().optional(),
+  depth_override_in: z.number().positive().max(1000).nullable().optional(),
 });
 
 function forbidden(): ProblemError {
@@ -525,6 +538,12 @@ function toSheetInput(body: z.infer<typeof featureBody>): SheetMeasurementInput 
     label: emptyLabel(body.label),
     count: body.kind === "count" ? (body.count ?? null) : null,
     confidence: body.confidence ?? null,
+    ...(body.depth_override_in !== undefined
+      ? {
+          depthOverrideIn:
+            body.depth_override_in === null ? null : body.depth_override_in.toFixed(4),
+        }
+      : {}),
   };
 }
 
@@ -548,6 +567,8 @@ function presentSheetFeature(feature: StoredSheetFeature) {
       deductions,
       sheet_id: feature.sheet_id,
       sheet_curves: feature.sheet_curves,
+      viewport_id: feature.viewport_id,
+      depth_override_in: feature.depth_override_in,
       display: {
         ft2: area ? displayFromMetric(area, "ft2") : null,
         yd2: area ? displayFromMetric(area, "yd2") : null,
@@ -897,6 +918,35 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
     },
   );
 
+  app.patch(
+    "/measurements/:id",
+    {
+      schema: {
+        tags: [...TENANT],
+        params: idParams,
+        body: z.object({
+          depth_override_in: z.number().positive().max(1000).nullable(),
+        }),
+        response: {
+          200: z.object({
+            id: z.string(),
+            depth_override_in: z.string().nullable(),
+          }),
+        },
+      },
+    },
+    async (request) =>
+      inWorkspace(request, "write", ({ trx }) =>
+        setDepthOverride(trx, {
+          measurementId: request.params.id,
+          depthOverrideIn:
+            request.body.depth_override_in === null
+              ? null
+              : request.body.depth_override_in.toFixed(4),
+        }),
+      ),
+  );
+
   app.delete(
     "/measurements/:id",
     {
@@ -1027,7 +1077,7 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
         tags: [...TENANT],
         params: idParams,
         querystring: z.object({
-          format: z.enum(["geojson", "png"]).optional(),
+          format: z.enum(["geojson", "png", "csv"]).optional(),
         }),
         description:
           "GeoJSON FeatureCollection or a PNG site map. Both carry the imagery provider, capture date, GSD, and attribution.",
@@ -1035,6 +1085,17 @@ export async function registerTakeoffRoutes(app: ApiApp, ctx: TakeoffContext): P
     },
     async (request, reply) => {
       const format = request.query.format ?? "geojson";
+      if (format === "csv") {
+        const csv = await inWorkspace(request, "read", async ({ trx }) => {
+          const takeoff = await getTakeoff(trx, request.params.id);
+          const items = await summarize(trx, takeoff.id);
+          return measurementsCsv(trx, takeoff.id, items);
+        });
+        return reply
+          .type("text/csv")
+          .header("content-disposition", 'attachment; filename="measurements.csv"')
+          .send(csv);
+      }
       const exported = await inWorkspace(request, "read", async ({ trx }) => {
         const takeoff = await getTakeoff(trx, request.params.id);
         const features = await listFeatures(trx, takeoff.id);

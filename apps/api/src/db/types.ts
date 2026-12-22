@@ -372,6 +372,27 @@ export interface Database {
     updated_at: Generated<Date>;
     created_by: string | null;
   };
+  sheet_viewport: {
+    id: string;
+    workspace_id: string;
+    takeoff_id: string;
+    sheet_id: string;
+    name: string;
+    min_x: string;
+    min_y: string;
+    max_x: string;
+    max_y: string;
+    priority: number;
+    scale_state: string;
+    scale_units_per_pt: string | null;
+    scale_source: string | null;
+    nts: boolean;
+    scale_check_delta_pct: string | null;
+    scale_checked_at: Date | null;
+    created_at: Generated<Date>;
+    updated_at: Generated<Date>;
+    created_by: string | null;
+  };
   schedule_draft: {
     id: string;
     workspace_id: string;
@@ -409,6 +430,8 @@ export interface Database {
     sheet_id: string | null;
     sheet_geom: unknown;
     sheet_curves: ColumnType<unknown, unknown, unknown>;
+    viewport_id: string | null;
+    depth_override_in: string | null;
     value_m2: string | null;
     value_m: string | null;
     count: number | null;

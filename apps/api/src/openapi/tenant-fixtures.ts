@@ -152,6 +152,20 @@ export const TENANT_FIXTURES: Record<string, Fixture> = {
   "post /sheets/{id}/scale-check": foreign(id("sheet"), {
     body: { x1: 0, y1: 0, x2: 72, y2: 0, length: 10, unit: "ft" },
   }),
+  "get /sheets/{id}/viewports": foreign(id("sheet")),
+  "post /sheets/{id}/viewports": foreign(id("sheet"), {
+    body: { name: "Nope", min_x: 0, min_y: 0, max_x: 10, max_y: 10 },
+  }),
+  "patch /viewports/{id}": foreign(id("viewport"), { body: { name: "Nope" } }),
+  "delete /viewports/{id}": foreign(id("viewport")),
+  "post /viewports/{id}/calibrate": foreign(id("viewport"), {
+    body: { x1: 0, y1: 0, x2: 72, y2: 0, length: 10, unit: "ft" },
+  }),
+  "post /viewports/{id}/scale-check": foreign(id("viewport"), {
+    body: { x1: 0, y1: 0, x2: 72, y2: 0, length: 10, unit: "ft" },
+  }),
+  "get /sheets/{id}/export": foreign(id("sheet"), { query: { format: "png" } }),
+  "patch /measurements/{id}": foreign(id("measurement"), { body: { depth_override_in: 4 } }),
   "get /sheets/{id}/pdf": foreign(id("sheet")),
   "get /sheets/{id}/thumbnail": foreign(id("sheet")),
   "get /takeoffs/{id}/schedules": foreign(id("takeoff")),

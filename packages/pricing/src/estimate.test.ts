@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   convertQuantity,
+  depthWeightedCanonical,
+  formulaUsesDepth,
   linesFromGroups,
   marginPct,
   priceFromCost,
@@ -68,6 +70,21 @@ const GROUP: TakeoffGroupSource = {
 describe("estimate pricing", () => {
   it("converts 150.5029248 m² to 180 yd²", () => {
     expect(takeoffQuantityForRecipe("area", "150.5029248", "yd2")).toBe("180");
+  });
+
+  it("weights only the depth formula when one measurement overrides depth", () => {
+    const slices = [
+      { canonicalQty: "75.2514624", depthOverrideIn: null },
+      { canonicalQty: "75.2514624", depthOverrideIn: "4" },
+    ];
+    expect(formulaUsesDepth(ASPHALT)).toBe(true);
+    expect(formulaUsesDepth(TACK)).toBe(false);
+    expect(formulaUsesDepth("area_ft2 * depth_in2")).toBe(false);
+    const weighted = depthWeightedCanonical(slices, "2");
+    expect(weighted).toBe("225.7543872");
+    const lines = linesFromGroups([{ ...GROUP, slices, syncDepthIn: "2" }], RATES);
+    expect(lines.map((line) => line.qty)).toEqual(["30.830625", "18"]);
+    expect(lines.map((line) => line.inputQty)).toEqual(["270", "270"]);
   });
 
   it("matches the hand-computed asphalt fixture to the cent", () => {

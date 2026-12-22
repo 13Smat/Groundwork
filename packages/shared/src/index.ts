@@ -125,6 +125,15 @@ export {
   type TextGlyph,
 } from "./schedule-table.js";
 export {
+  activeScaleRegion,
+  chooseScaleRegion,
+  pointInScaleRegion,
+  scaleRegionArea,
+  sheetAnchor,
+  type ScaleChoice,
+  type ScaleRegion,
+} from "./viewport.js";
+export {
   CURVE_STEPS,
   applySheetCutouts,
   flattenSheetGeom,

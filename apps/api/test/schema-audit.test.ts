@@ -589,6 +589,12 @@ async function insertProbe(workspaceId: string): Promise<string[]> {
     [createId(), workspaceId, takeoffId, sheetId],
   );
   await pool.query(
+    `insert into sheet_viewport (
+       id, workspace_id, takeoff_id, sheet_id, name, min_x, min_y, max_x, max_y
+     ) values ($1, $2, $3, $4, 'Probe', 0, 0, 10, 10)`,
+    [createId(), workspaceId, takeoffId, sheetId],
+  );
+  await pool.query(
     `insert into imagery_source (id, workspace_id, provider, name, bands)
      values ($1, $2, 'other', 'Probe', 'RGB')`,
     [sourceId, workspaceId],
@@ -640,6 +646,7 @@ async function insertProbe(workspaceId: string): Promise<string[]> {
     "planset_sheet",
     "schedule_extraction",
     "schedule_draft",
+    "sheet_viewport",
     "imagery_ingest_job",
   ];
 }

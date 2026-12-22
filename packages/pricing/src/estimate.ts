@@ -56,6 +56,13 @@ export type TakeoffGroupSource = {
   measureKind: MeasureKind;
   /** Sum of value_m2, value_m, or count. Area and length stay in metres. */
   canonicalQty: string;
+  /**
+   * Per-measurement quantities. When set, a depth formula uses
+   * depthWeightedCanonical and the stored input quantity uses syncDepthIn.
+   */
+  slices?: readonly DepthSlice[];
+  /** Recipe depth_in used for the takeoff quantity that quantity sync compares. */
+  syncDepthIn?: string | null;
   measurementIds: readonly string[];
   recipes: readonly RecipeSource[];
 };
@@ -144,6 +151,55 @@ export function sumQuantities(values: readonly string[]): string {
   let total = new D(0);
   for (const value of values) {
     total = total.plus(value);
+  }
+  return formatDecimal(total);
+}
+
+export type DepthSlice = {
+  canonicalQty: string;
+  depthOverrideIn: string | null;
+};
+
+/** True when a recipe formula reads the depth_in variable. */
+export function formulaUsesDepth(formula: string): boolean {
+  return /(^|[^A-Za-z0-9_])depth_in([^A-Za-z0-9_]|$)/.test(formula);
+}
+
+function positiveDecimal(value: string | null): InstanceType<typeof D> | null {
+  if (value === null || value.trim() === "") {
+    return null;
+  }
+  try {
+    const parsed = new D(value);
+    if (!parsed.isFinite() || parsed.lte(0)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Scale each measurement by its depth divided by the recipe default.
+ * A formula that multiplies by depth_in then matches the sum of the
+ * per-measurement results. No override leaves the raw sum unchanged.
+ */
+export function depthWeightedCanonical(
+  slices: readonly DepthSlice[],
+  defaultDepthIn: string | null,
+): string {
+  const raw = sumQuantities(slices.map((slice) => slice.canonicalQty));
+  const hasOverride = slices.some((slice) => positiveDecimal(slice.depthOverrideIn) !== null);
+  const depth = positiveDecimal(defaultDepthIn);
+  if (!hasOverride || depth === null) {
+    return raw;
+  }
+  let total = new D(0);
+  for (const slice of slices) {
+    const qty = new D(slice.canonicalQty);
+    const used = positiveDecimal(slice.depthOverrideIn) ?? depth;
+    total = total.plus(qty.mul(used).div(depth));
   }
   return formatDecimal(total);
 }
@@ -460,14 +516,15 @@ export function linesFromGroups(
       );
       continue;
     }
+    const slices = group.slices ?? [];
+    const syncCanonical =
+      slices.length > 0
+        ? depthWeightedCanonical(slices, group.syncDepthIn ?? null)
+        : group.canonicalQty;
     for (const recipe of usable) {
-      let inputQty: string;
+      let storedInput: string;
       try {
-        inputQty = takeoffQuantityForRecipe(
-          group.measureKind,
-          group.canonicalQty,
-          recipe.inputUnit,
-        );
+        storedInput = takeoffQuantityForRecipe(group.measureKind, syncCanonical, recipe.inputUnit);
       } catch {
         lines.push(
           flaggedLine({
@@ -486,6 +543,23 @@ export function linesFromGroups(
         continue;
       }
       for (const component of recipe.components) {
+        const depthSlices =
+          slices.length > 0
+            ? slices
+            : [{ canonicalQty: group.canonicalQty, depthOverrideIn: null }];
+        const formulaCanonical = formulaUsesDepth(component.formula)
+          ? depthWeightedCanonical(depthSlices, recipe.variables.depth_in ?? null)
+          : group.canonicalQty;
+        let inputQty: string;
+        try {
+          inputQty = takeoffQuantityForRecipe(
+            group.measureKind,
+            formulaCanonical,
+            recipe.inputUnit,
+          );
+        } catch {
+          inputQty = storedInput;
+        }
         const taxCode = defaultTaxCode(component.kind, component.taxCode);
         const priced = priceRecipeComponent({
           formula: component.formula,
@@ -518,7 +592,7 @@ export function linesFromGroups(
           recipeComponentId: component.id,
           catalogItemId: component.catalogItemId,
           takeoffItemId: group.takeoffItemId,
-          inputQty,
+          inputQty: storedInput,
           inputUnit: recipe.inputUnit,
           variables: {},
           markupPct: null,
